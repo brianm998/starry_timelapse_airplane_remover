@@ -54,7 +54,14 @@ private val DETECTION_TYPES = listOf(
     DetectionType.DETECTION_EXCESSIVE, DetectionType.DETECTION_CUSTOM,
 )
 
-private fun typeName(type: DetectionType): String = localized("detection_type." + type.name.removePrefix("DETECTION_").lowercase())
+private fun typeName(type: DetectionType): String = when (type) {
+    DetectionType.DETECTION_MILD -> localized("detection_type.mild")
+    DetectionType.DETECTION_STRONG -> localized("detection_type.strong")
+    DetectionType.DETECTION_STRONGER -> localized("detection_type.stronger")
+    DetectionType.DETECTION_EXCESSIVE -> localized("detection_type.excessive")
+    DetectionType.DETECTION_CUSTOM -> localized("detection_type.custom")
+    else -> type.name
+}
 
 /**
  * The Blob Processing window (macOS `BlobProcessingView`, a developer tool): the steps a detection type takes each frame's blobs through, with what
@@ -82,6 +89,8 @@ fun BlobProcessingWindowView(session: Boolean, current: DetectionType, onSelectT
             Text(localized("ui.blob_processing_steps"), color = StarColors.textPrimary, fontSize = 20.sp)
             TypePicker(localized("ui.current_detection_type"), current, DETECTION_TYPES, onSelectType)
             shown?.description?.let { Text(it, color = StarColors.textSecondary, fontSize = 12.sp) }
+            // the steps' pixel values are reference ones, scaled to this sequence when run
+            Text(localized("ui.blob_reference_size_note"), color = StarColors.textSecondary, fontSize = 12.sp)
             error?.let { Text(it, color = StarColors.red, fontSize = 12.sp) }
 
             if (editable) {

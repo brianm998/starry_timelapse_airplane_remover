@@ -49,9 +49,17 @@ val BOTTOM_BAR_HEIGHT = 40.dp
 /** The least space between the transport and a side that has something in it. */
 val BOTTOM_BAR_GAP = 8.dp
 
-/** The text size of the bar's stacked counts, small enough for four lines in the row. */
+/** The text size of the bar's stacked counts. */
 val BOTTOM_BAR_COUNT_SIZE = 8.sp
 val BOTTOM_BAR_COUNT_LINE_HEIGHT = 10.sp
+val BOTTOM_BAR_COUNTS_COLUMN_SPACING = 4.dp
+
+/** The text size of "frame is ...", and of the saving and loading indicator. */
+val BOTTOM_BAR_STATE_SIZE = 11.sp
+val BOTTOM_BAR_INDICATOR_SIZE = 10.sp
+
+/** The dot that stands for "frame is ..." when tight. */
+val BOTTOM_BAR_DOT_SIZE = 10.dp
 
 /**
  * What the bar's width depends on, and nothing else: not the current frame's counts, its state or playback, or the bar would change level
@@ -62,15 +70,53 @@ data class BottomBarContent(val mode: InteractionMode, val isRunning: Boolean, v
 /** Stands in for any count the bar shows. */
 private const val WORST_NUMBER = 9999
 
-/** The transport as it is drawn when nothing is playing: six 30 and two 40 wide glyph buttons, 2 apart. */
-private val TRANSPORT_WIDTH = 274.dp
+/**
+ * The transport as it is drawn when nothing is playing, so that pressing play does not change the level: two 40 wide glyph buttons and, by
+ * level, six, four or two 30 wide ones, 2 apart.
+ */
+fun bottomBarTransportWidth(level: BottomBarLevel): Dp = when {
+    level < BottomBarLevel.NO_ENDS -> 274.dp
+    level < BottomBarLevel.NO_SKIPS -> 210.dp
+    else -> 146.dp
+}
 private val SPACING = 8.dp
+
+/** An icon button when tight: the icon, and as much room beside it as the button's least width (58) leaves. */
+val BOTTOM_BAR_BUTTON_ICON = 18.dp
+val BOTTOM_BAR_ICON_BUTTON_PADDING = 12.dp
+private val ICON_BUTTON_WIDTH = 58.dp
 
 private fun sum(widths: List<Dp>): Dp = widths.fold(0.dp) { a, b -> a + b } + SPACING * (widths.size - 1).coerceAtLeast(0)
 
-/** The width the whole row needs at [level]. Every level is the same width until the items differ between them. */
+/** The width the whole row needs at [level]. */
 @Composable
-fun bottomBarWidth(content: BottomBarContent, level: BottomBarLevel): Dp = leftWidth() + TRANSPORT_WIDTH + rightWidth(content) + BOTTOM_BAR_GAP * 2
+fun bottomBarWidth(content: BottomBarContent, level: BottomBarLevel): Dp = leftWidth() + bottomBarTransportWidth(level) + rightWidth(content, level) + BOTTOM_BAR_GAP * 2
+
+/** The saving and loading indicator's reserved room: its icon and a number. */
+@Composable
+fun bottomBarSavingSlotWidth(): Dp = 14.dp + 2.dp + text("$WORST_NUMBER", size = BOTTOM_BAR_INDICATOR_SIZE)
+
+/** The fixed room of "frame is ..." at `FULL`: a run goes through every state, otherwise a frame is complete or not. */
+@Composable
+fun bottomBarStateSlotWidth(isRunning: Boolean): Dp {
+    val states = if (isRunning) {
+        com.star.proto.FrameProcessingState.entries.filter { it != com.star.proto.FrameProcessingState.UNRECOGNIZED }
+    } else {
+        listOf(com.star.proto.FrameProcessingState.FPS_COMPLETE, com.star.proto.FrameProcessingState.FPS_UNPROCESSED)
+    }
+    return text(*states.map { localized("ui.frame_is_state", FrameState.message(it)) }.toTypedArray(), size = BOTTOM_BAR_STATE_SIZE)
+}
+
+/** The room of the two columns of outlier counts. */
+@Composable
+fun bottomBarCountsSlotWidth(level: BottomBarLevel): Dp {
+    @Composable
+    fun column(vararg keys: String): Dp {
+        val words = if (level == BottomBarLevel.FULL) keys.map { localized(it, WORST_NUMBER) } else listOf("$WORST_NUMBER")
+        return text(*words.toTypedArray(), size = BOTTOM_BAR_COUNT_SIZE)
+    }
+    return column("ui.n_will_remove", "ui.n_will_keep") + BOTTOM_BAR_COUNTS_COLUMN_SPACING + column("ui.n_undecided", "ui.n_in_trash")
+}
 
 @Composable
 private fun text(vararg texts: String, size: androidx.compose.ui.unit.TextUnit = 13.sp): Dp = widestWord(texts.toList(), size, wholeText = true)
@@ -84,30 +130,27 @@ private fun leftWidth(): Dp {
 }
 
 @Composable
-private fun rightWidth(content: BottomBarContent): Dp {
+private fun rightWidth(content: BottomBarContent, level: BottomBarLevel): Dp {
     val n = WORST_NUMBER
+    val full = level == BottomBarLevel.FULL
     val pieces = mutableListOf<Dp>()
-    val frameNumber = text(localized("ui.frame_n_lower", n)) + 12.dp
+    val frameNumber = text(if (full) localized("ui.frame_n_lower", n) else "$n") + 12.dp
     val filmstrip = 26.dp
     if (content.mode != InteractionMode.EDIT) {
-        if (content.isRunning) pieces += statusWidth(localized("ui.processing_n_more_frames", n))
+        if (content.isRunning) pieces += statusWidth(if (full) localized("ui.processing_n_more_frames", n) else "$n")
         return sum(pieces + frameNumber + filmstrip)
     }
     val buttonPadding = 48.dp
-    if (content.buttons.showsProcess) pieces += text(localized("ui.process_frames"), localized("ui.show_progress"), size = 14.sp) + buttonPadding
-    if (content.buttons.showsRender) pieces += text(localized("ui.render_video"), size = 14.sp) + buttonPadding
-    if (content.isRunning) pieces += statusWidth(localized("ui.n_frames_processing", n))
-    pieces += text(
-        localized("ui.n_frames_in_purgatory", n), localized("ui.n_frames_waiting_to_save", n), localized("ui.saving_n_frames", n),
-        size = BOTTOM_BAR_COUNT_SIZE,
-    )
-    val states = com.star.proto.FrameProcessingState.entries.filter { it != com.star.proto.FrameProcessingState.UNRECOGNIZED }
-    pieces += text(*states.map { localized("ui.frame_is_state", FrameState.message(it)) }.toTypedArray(), size = 11.sp)
-    pieces += text(localized("ui.loading_outlier_views"), localized("ui.loading_outlier_trash_views"), size = 11.sp)
-    pieces += text(
-        localized("ui.n_will_remove", n), localized("ui.n_will_keep", n), localized("ui.n_undecided", n), localized("ui.n_in_trash", n),
-        size = BOTTOM_BAR_COUNT_SIZE,
-    )
+    if (content.buttons.showsProcess) {
+        pieces += if (full) text(localized("ui.process_frames"), localized("ui.show_progress"), size = 14.sp) + buttonPadding else ICON_BUTTON_WIDTH
+    }
+    if (content.buttons.showsRender) {
+        pieces += if (full) text(localized("ui.render_video"), size = 14.sp) + buttonPadding else ICON_BUTTON_WIDTH
+    }
+    if (content.isRunning) pieces += statusWidth(if (full) localized("ui.n_frames_processing", n) else "$n")
+    pieces += bottomBarSavingSlotWidth()
+    pieces += if (full) bottomBarStateSlotWidth(content.isRunning) else BOTTOM_BAR_DOT_SIZE
+    pieces += bottomBarCountsSlotWidth(level)
     pieces += frameNumber
     pieces += filmstrip + 4.dp + 26.dp // the filmstrip toggle and the gear
     return sum(pieces)

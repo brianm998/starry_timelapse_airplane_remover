@@ -281,6 +281,7 @@ extension Dispatcher {
 
         // Outlier
         register(method: "Outlier.List")         { id, payload, transport in await OutlierHandlers.list(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
+        register(method: "Outlier.ListTrash")    { id, payload, transport in await OutlierHandlers.listTrash(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
         register(method: "Outlier.SetDecisions") { id, payload, transport in await OutlierHandlers.setDecisions(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
         register(method: "Outlier.RenderFrame")  { id, payload, transport in await OutlierHandlers.renderFrame(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
         register(method: "Outlier.ApplyDecisionTree")          { id, payload, transport in await OutlierHandlers.applyDecisionTree(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }

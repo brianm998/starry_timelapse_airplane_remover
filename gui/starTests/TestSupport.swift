@@ -25,6 +25,16 @@ extension StarWarning.Kind {
 final class OffDisplayWindow: NSWindow {
     static let farAway = NSRect(x: -30000, y: -30000, width: 900, height: 600)
 
+    /// No animation on the way in or out: AppKit's window animation runs on a thread of its own and, for a window that is on
+    /// no display, never finishes.  A test that shows hundreds of windows leaves hundreds of threads blocked, and a later
+    /// async test waits for a thread for ever.
+    override init(contentRect: NSRect, styleMask style: NSWindow.StyleMask, backing backingStoreType: NSWindow.BackingStoreType,
+                  defer flag: Bool)
+    {
+        super.init(contentRect: contentRect, styleMask: style, backing: backingStoreType, defer: flag)
+        animationBehavior = .none
+    }
+
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
     override func center() {}
     override func setFrameOrigin(_ point: NSPoint) { super.setFrameOrigin(Self.farAway.origin) }
@@ -62,6 +72,13 @@ final class OffDisplayWindow: NSWindow {
         }
         XCTAssertEqual(shown.map(\.frame), [], "a test window is showing on a display", file: file, line: line)
     }
+}
+
+extension RunLoop {
+    /// Lets SwiftUI deliver the updates a hosted view has pending.  It sleeps the whole interval, and the bar's layout tests
+    /// wait hundreds of times over (every language, mode and level), so the interval is short: at 0.2 s it was most of the
+    /// suite's run time.
+    @MainActor func runOneTurn() { run(until: Date().addingTimeInterval(0.02)) }
 }
 
 extension XCTestCase {

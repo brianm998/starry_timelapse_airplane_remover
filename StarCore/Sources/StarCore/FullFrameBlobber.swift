@@ -170,33 +170,63 @@ public class FullFrameBlobber {
               minY < maxY
         else { return }
 
-        // Appended column by column (x outer, y inner) exactly as before: a stable sort keeps
-        // that order among equal brightnesses, and the seeds are visited in it.
-        for x in minX..<maxX {
-            for y in minY..<maxY {
-                let intensity = subtractionPixelData[y*imageWidth+x]
+        // A dim pixel is tracked when it is close enough to the threshold in contrast; that is
+        // everything from this value up, so the scan needs no arithmetic per pixel.
+        let trackedFloor = Self.lowestTrackedIntensity(minIntensity: minIntensity,
+                                                       minContrast: minContrast)
 
-                if intensity > minIntensity {
-                    // these pixels are both sorted and tracked
-                    tracked[y*imageWidth+x] = 1
-                    sortedPixels.append(SortablePixel(x: x, y: y, value: .sixteenBit(intensity)))
-                } else {
-
-                    // XXX check if this step is necessary
-
-                    // these pixels are dimmer, and might be tracked
-                    let diff = Double(abs(Int32(intensity) - Int32(minIntensity)))
-                    let max = Double(max(intensity, minIntensity))
-
-                    let contrast = diff / max * 100
-
-                    // some pixels are too dim to even track
-                    if contrast < minContrast {
-                        tracked[y*imageWidth+x] = 1
+        // Row by row, the order the image is stored in.
+        var brightIndices: [Int] = []
+        var columnCounts = [Int](repeating: 0, count: maxX - minX)
+        subtractionPixelData.withUnsafeBufferPointer { data in
+            tracked.withUnsafeMutableBufferPointer { tracked in
+                for y in minY..<maxY {
+                    for x in minX..<maxX {
+                        let index = y*imageWidth+x
+                        let intensity = data[index]
+                        if Int(intensity) >= trackedFloor { tracked[index] = 1 }
+                        if intensity > minIntensity {
+                            brightIndices.append(index)
+                            columnCounts[x - minX] += 1
+                        }
                     }
                 }
             }
         }
+
+        // `sortPixels` is a stable sort, and the seeds are visited in its order, so among equal
+        // brightnesses the order matters: column by column (x, then y). A counting sort on the
+        // column puts the row by row list into it.
+        guard !brightIndices.isEmpty else { return }
+        var offsets = [Int](repeating: 0, count: columnCounts.count)
+        var running = 0
+        for column in 0..<columnCounts.count {
+            offsets[column] = running
+            running += columnCounts[column]
+        }
+        let filler = SortablePixel(x: 0, y: 0, value: .sixteenBit(0))
+        sortedPixels = [SortablePixel](repeating: filler, count: brightIndices.count)
+        for index in brightIndices {
+            let x = index % imageWidth, y = index / imageWidth
+            sortedPixels[offsets[x - minX]] =
+              SortablePixel(x: x, y: y, value: .sixteenBit(subtractionPixelData[index]))
+            offsets[x - minX] += 1
+        }
+    }
+
+    /// The dimmest value, at or below `minIntensity`, whose contrast with it is under
+    /// `minContrast` percent; `minIntensity + 1` when there is none. Contrast falls as the value
+    /// rises to the threshold, so every value from this one up is under it too.
+    static func lowestTrackedIntensity(minIntensity: UInt16, minContrast: Double) -> Int {
+        let top = Int(minIntensity)
+        var floor = top + 1
+        // the same expression, and so the same rounding, that used to be applied to each pixel
+        while floor > 0 {
+            let contrast = Double(top - (floor - 1)) / Double(top) * 100
+            guard contrast < minContrast else { break }
+            floor -= 1
+        }
+        return floor
     }
 
     /// Brightest first, and among equal brightnesses in the order the pixels were collected.

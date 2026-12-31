@@ -43,10 +43,10 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - name: Select latest Xcode
+      - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.3'
 
       - name: Install Eigen3 via Homebrew
         run: brew install eigen
@@ -175,7 +175,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - name: Select latest Xcode
+      - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
           xcode-version: '27.2'
@@ -286,9 +286,9 @@ jobs:
           fi
           passed=$(grep -cE "Test Case '(-\[)?(StarCppBridgeMacTests\.)?GPUOpsTests[. ].*' passed" gpu-tests.log || true)
           echo "GPUOpsTests cases passed: $passed"
-          # 11 = number of `func test` in final class GPUOpsTests (GPUOpsTests.swift); update when tests are added or removed
-          if [ "$passed" -lt 11 ]; then
-            echo "expected at least 11 GPUOpsTests cases passed, got $passed" >&2; exit 1
+          # 14 = number of `func test` in final class GPUOpsTests (GPUOpsTests.swift); update when tests are added or removed
+          if [ "$passed" -lt 14 ]; then
+            echo "expected at least 14 GPUOpsTests cases passed, got $passed" >&2; exit 1
           fi
 
       - name: Build stard (release)

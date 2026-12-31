@@ -654,6 +654,36 @@ final class MedianMergeTests: XCTestCase {
         }
     }
 
+    /// A night's sources: the sky at `scale`, each pixel with its own noise, the same every run.
+    private func nightMat(_ frame: Int, scale: Double = 1, cloudWidth: Int = 0) -> MatWrapper {
+        rampMat(1) { x, y in
+            let noise = Double((x * 31 + y * 57 + frame * 101 + x * y * 7) % 1201 - 600)
+            return (Self.rampLevel + noise) * scale * (x < cloudWidth ? 1.1 : 1)
+        }
+    }
+
+    /// Levels that move without the base frame being off their middle — cloud or a slow drift
+    /// seen from both sides, or a slow drift seen from one — are not matched: the merge is byte
+    /// for byte what it is without matching.
+    func testADriftingOrCloudyNightWindowIsLeftByteForByte() throws {
+        // 0.8% a frame, the base in the middle: the line moves 3% over the window
+        let drifting = (0..<9).map { nightMat($0, scale: pow(1.008, Double($0))) }
+        // cloud coming in, six more columns a frame
+        let cloudy = (0..<9).map { nightMat($0, cloudWidth: 6 * $0) }
+        // 0.4% a frame at the end of a sequence: the window's middle is under 1% from the base
+        let oneSided = (0..<5).map { nightMat($0, scale: pow(1.004, Double($0))) }
+        for (name, sources, base) in [("drifting", drifting, 4), ("cloudy", cloudy, 4),
+                                      ("one-sided", oneSided, 0)] {
+            XCTAssertEqual(try rampMerge(sources, base: base, named: "\(name)-on"),
+                           try rampMerge(sources, base: base, named: "\(name)-off", match: false),
+                           name)
+            XCTAssertEqual(try alignedRampMerge(sources, base: base, named: "\(name)-a-on"),
+                           try alignedRampMerge(sources, base: base, named: "\(name)-a-off",
+                                                match: false),
+                           name)
+        }
+    }
+
     func testABrightObjectInTheBaseIsStillRemovedOnARamp() throws {
         var sources = Self.duskScales.map { rampMat($0) }
         sources[0] = rampMat(1) { x, y in (20..<28).contains(x) && (4..<8).contains(y)

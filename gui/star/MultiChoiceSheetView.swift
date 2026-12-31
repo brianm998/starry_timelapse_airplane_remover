@@ -7,7 +7,10 @@ public enum MultiChoicePaintType: String, Equatable, CaseIterable {
     case keep
 
     var localizedName: String {
-        localized("multi_paint.\(rawValue)")
+        switch self {
+        case .remove: localized("multi_paint.remove")
+        case .keep: localized("multi_paint.keep")
+        }
     }
 }
 
@@ -94,6 +97,8 @@ struct MultiChoiceSheetView: View {
                                 self.updateFrames(shouldRemove: true)
                                 self.isVisible = false
                             }
+                              .keyboardShortcut(.defaultAction)
+                              .disabled(multiChoiceType.refusesCount(number_of_frames))
                               .accessibilityIdentifier("multichoice.apply")
                         case .keep:
                             Button(localized("ui.keep")) {
@@ -101,6 +106,8 @@ struct MultiChoiceSheetView: View {
                                 self.updateFrames(shouldRemove: false)
                                 self.isVisible = false
                             }
+                              .keyboardShortcut(.defaultAction)
+                              .disabled(multiChoiceType.refusesCount(number_of_frames))
                               .accessibilityIdentifier("multichoice.apply")
                         }
                     case .allAfter:
@@ -113,6 +120,8 @@ struct MultiChoiceSheetView: View {
                                                   startIndex: currentIndex)
                                 self.isVisible = false
                             }
+                              .keyboardShortcut(.defaultAction)
+                              .disabled(multiChoiceType.refusesCount(number_of_frames))
                               .accessibilityIdentifier("multichoice.apply")
                         case .keep:
                             Button(localized("ui.keep")) {
@@ -122,6 +131,8 @@ struct MultiChoiceSheetView: View {
                                                   startIndex: currentIndex)
                                 self.isVisible = false
                             }
+                              .keyboardShortcut(.defaultAction)
+                              .disabled(multiChoiceType.refusesCount(number_of_frames))
                               .accessibilityIdentifier("multichoice.apply")
                         }
                     case .allBefore:
@@ -135,6 +146,8 @@ struct MultiChoiceSheetView: View {
                                                   endIndex: currentIndex)
                                 self.isVisible = false
                             }
+                              .keyboardShortcut(.defaultAction)
+                              .disabled(multiChoiceType.refusesCount(number_of_frames))
                               .accessibilityIdentifier("multichoice.apply")
                         case .keep:
                             Button(localized("ui.keep")) {
@@ -145,6 +158,8 @@ struct MultiChoiceSheetView: View {
                                                   endIndex: currentIndex)
                                 self.isVisible = false
                             }
+                              .keyboardShortcut(.defaultAction)
+                              .disabled(multiChoiceType.refusesCount(number_of_frames))
                               .accessibilityIdentifier("multichoice.apply")
                         }
 
@@ -160,6 +175,8 @@ struct MultiChoiceSheetView: View {
                                                       endIndex: currentIndex + number_of_frames)
                                     self.isVisible = false
                                 }
+                                  .keyboardShortcut(.defaultAction)
+                                  .disabled(multiChoiceType.refusesCount(number_of_frames))
                                   .accessibilityIdentifier("multichoice.apply")
                             case .keep:
                                 Button(localized("ui.keep")) {
@@ -170,6 +187,8 @@ struct MultiChoiceSheetView: View {
                                                       endIndex: currentIndex + number_of_frames)
                                     self.isVisible = false
                                 }
+                                  .keyboardShortcut(.defaultAction)
+                                  .disabled(multiChoiceType.refusesCount(number_of_frames))
                                   .accessibilityIdentifier("multichoice.apply")
                             }
                             Text(localized("ui.the_next"))
@@ -190,6 +209,8 @@ struct MultiChoiceSheetView: View {
                                                       endIndex: currentIndex)
                                     self.isVisible = false
                                 }
+                                  .keyboardShortcut(.defaultAction)
+                                  .disabled(multiChoiceType.refusesCount(number_of_frames))
                                   .accessibilityIdentifier("multichoice.apply")
                             case .keep:
                                 Button(localized("ui.keep")) {
@@ -200,6 +221,8 @@ struct MultiChoiceSheetView: View {
                                                       endIndex: currentIndex)
                                     self.isVisible = false
                                 }
+                                  .keyboardShortcut(.defaultAction)
+                                  .disabled(multiChoiceType.refusesCount(number_of_frames))
                                   .accessibilityIdentifier("multichoice.apply")
                             }
                             Text(localized("ui.the_previous"))
@@ -212,6 +235,7 @@ struct MultiChoiceSheetView: View {
                     Button(localized("ui.cancel")) {
                         self.isVisible = false
                     }
+                      .keyboardShortcut(.cancelAction)
                       .accessibilityIdentifier("multichoice.cancel")
                 }
                 Spacer()

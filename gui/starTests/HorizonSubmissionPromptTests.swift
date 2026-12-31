@@ -100,10 +100,11 @@ final class HorizonSubmissionPromptTests: XCTestCase {
     private func offer(_ flow: HorizonSubmissionFlow, savedFrame: Int, stationary: Bool = true, startup: [Int]? = nil,
                        relay: Bool = true, question: HorizonSubmissionQuestion, backend: StubBackend,
                        uploads: HorizonSubmissionUploads? = nil,
-                       reopened: @escaping @MainActor @Sendable (HorizonSubmissionRequest) -> Void = { _ in }) {
+                       line: @escaping @Sendable (Int, Int, Int) async -> [Int?]? = { _, _, _ in nil },
+                       reopened: @escaping @MainActor @Sendable (HorizonSubmissionRequest, Int) -> Void = { _, _ in }) {
         let uploads = uploads ?? HorizonSubmissionUploads()
         flow.offer(savedFrameIndex: savedFrame, isStationary: stationary, startupIndices: startup, relayConfigured: relay,
-                   question: question, backend: { backend }, preview: { _ in nil },
+                   question: question, backend: { backend }, preview: { _, _ in nil }, line: line,
                    send: { backend, options, count in uploads.submit(backend, options, horizonCount: count) }, reopen: reopened)
     }
 
@@ -341,7 +342,7 @@ final class HorizonSubmissionPromptTests: XCTestCase {
 
         XCTAssertEqual(HorizonSubmissionPromptView.title(13), "Send these 13 horizons?")
         XCTAssertEqual(HorizonSubmissionPromptView.setExplanation(13),
-                       "All 13 painted frames are sent together as one submission. The picture shows one of them.")
+                       "The 13 selected frames are sent together as one submission.")
         XCTAssertEqual(HorizonSubmissionPromptView.sendTitle(13), "Send 13 horizons")
         XCTAssertTrue(HorizonSubmissionPromptView.precisionQuestion(13).hasPrefix("Are these horizons"))
         XCTAssertTrue(HorizonSubmissionPromptView.precisionNeededMessage(13).contains("these horizons"))
@@ -388,6 +389,225 @@ final class HorizonSubmissionPromptTests: XCTestCase {
         XCTAssertEqual(HorizonUploadIndicatorView.text(.preparing), "Preparing the horizon submission…")
         XCTAssertEqual(HorizonUploadIndicatorView.text(.uploading(percent: 5)), "Uploading the horizon submission: 5%")
         XCTAssertEqual(HorizonUploadIndicatorView.text(.done(id: "abc")), "Horizon submission sent. ID: abc")
+    }
+
+    // MARK: - the strip
+
+    /// Thirteen painted frames, two of them saved this session.
+    private func strip(_ backend: StubBackend,
+                       line: @escaping @Sendable (Int, Int, Int) async -> [Int?]? = { _, _, _ in nil },
+                       reopened: @escaping @MainActor @Sendable (HorizonSubmissionRequest, Int) -> Void = { _, _ in })
+      async throws -> (HorizonSubmissionFlow, HorizonSubmissionDialogModel)
+    {
+        backend.painted = Array(0..<13)
+        let flow = HorizonSubmissionFlow()
+        flow.record(save(4, corrected: true))
+        flow.record(save(1, corrected: false))
+        offer(flow, savedFrame: 1, stationary: false, question: question(Prefs(.ask)), backend: backend,
+              line: line, reopened: reopened)
+        let model = try XCTUnwrap(flow.dialog)
+        XCTAssertEqual(model.frames, [1, 4], "the saves, until an estimate answers")
+        XCTAssertFalse(model.canChoose)
+        model.setIncluded(1, false)
+        XCTAssertTrue(model.excluded.isEmpty, "nothing to choose yet")
+        model.appear()
+        try await wait { model.canChoose }
+        return (flow, model)
+    }
+
+    func testEveryPaintedFrameIsListedAndIncluded() async throws {
+        let (_, model) = try await strip(StubBackend())
+        XCTAssertTrue(model.showsStrip)
+        XCTAssertEqual(model.frames, Array(0..<13))
+        XCTAssertEqual(model.included, Array(0..<13))
+        XCTAssertEqual(model.shownFrame, 4, "the preview's")
+        XCTAssertEqual(model.shownPosition, 5)
+        XCTAssertNil(model.options.frames)
+    }
+
+    func testLeavingThreeOutSendsTheOtherTen() async throws {
+        let backend = StubBackend()
+        let (_, model) = try await strip(backend)
+        for frame in [2, 4, 12] { model.setIncluded(frame, false) }
+        let others = [0, 1, 3, 5, 6, 7, 8, 9, 10, 11]
+        XCTAssertEqual(model.options.frames, others)
+        XCTAssertEqual(model.horizonCount, 10)
+        XCTAssertEqual(HorizonSubmissionPromptView.sendTitle(model.horizonCount),
+                       localized("ui.horizon_submission.send_many", 10))
+        // the calls are recorded in whatever order they run
+        try await wait { backend.estimates.count == 4 && model.estimate != .estimating }
+        XCTAssertTrue(backend.estimates.contains { $0.frames == others })
+        backend.painted = others
+        model.setIncluded(12, true)
+        try await wait { backend.estimates.count == 5 && model.estimate != .estimating }
+        XCTAssertEqual(model.frames, Array(0..<13), "a later estimate does not shrink the list")
+        model.includeAll()
+        XCTAssertNil(model.options.frames)
+        XCTAssertEqual(model.horizonCount, 13)
+
+        model.setIncluded(0, false)
+        var sent: [HorizonSubmissionOptions] = []
+        model.onSend = { sent.append($0) }
+        model.precision = .exact
+        model.send()
+        XCTAssertEqual(sent.map(\.frames), [Array(1..<13)])
+    }
+
+    // MARK: - a frame's own details
+
+    func testExactForAllAndApproximateOnTwoFramesSendsTwoDetails() async throws {
+        let (_, model) = try await strip(StubBackend())
+        model.choose(precision: .exact)
+        model.toggle(tag: "snow")
+        model.scope = .thisFrame
+        model.choose(precision: .approximate)
+        model.show(7)
+        XCTAssertEqual(model.scope, .thisFrame, "moving keeps the choice")
+        XCTAssertEqual(model.editedPrecision, .exact, "the set's, until the frame has its own")
+        model.choose(precision: .approximate)
+        XCTAssertEqual(model.options.precision, .exact)
+        XCTAssertEqual(model.options.tags, ["snow"])
+        let approximate = HorizonFrameDetails(precision: .approximate, tags: ["snow"])
+        XCTAssertEqual(model.options.frameDetails, [4: approximate, 7: approximate])
+    }
+
+    func testChangingTheSetLeavesOverriddenFramesAloneUntilReset() async throws {
+        let backend = StubBackend()
+        let (_, model) = try await strip(backend)
+        model.choose(precision: .exact)
+        model.scope = .thisFrame
+        model.choose(precision: .exact)          // equal to the set's, and still its own
+        model.toggle(tag: "moon")
+        let asked = backend.estimates.count
+        model.scope = .allFrames
+        XCTAssertEqual(model.editedTags, [], "the set's")
+        model.choose(precision: .approximate)
+        model.toggle(tag: "water")
+        XCTAssertEqual(model.precision(of: 4), .exact)
+        XCTAssertEqual(model.tags(of: 4), ["moon"])
+        XCTAssertEqual(model.precision(of: 5), .approximate)
+        XCTAssertEqual(model.options.frameDetails, [4: HorizonFrameDetails(precision: .exact, tags: ["moon"])])
+        model.useSetDetails()
+        XCTAssertNil(model.overrides[4])
+        XCTAssertEqual(model.precision(of: 4), .approximate)
+        XCTAssertEqual(model.tags(of: 4), ["water"])
+        XCTAssertEqual(model.options.frameDetails, [:])
+        XCTAssertEqual(backend.estimates.count, asked, "the size does not depend on these")
+    }
+
+    func testAPrecisionOnlyOverrideIsSentWithTheSetsTagsAndATagOnlyOneWithNoPrecision() async throws {
+        let (_, model) = try await strip(StubBackend())
+        model.toggle(tag: "city_lights")
+        model.toggle(tag: "trees_far")
+        model.scope = .thisFrame
+        model.choose(precision: .approximate)
+        model.show(2)
+        model.toggle(tag: "city_lights")
+        XCTAssertEqual(model.options.frameDetails,
+                       [4: HorizonFrameDetails(precision: .approximate, tags: ["trees_far", "city_lights"]),
+                        2: HorizonFrameDetails(precision: nil, tags: ["trees_far"])])
+    }
+
+    func testAnOverrideOnAnUntickedFrameIsNotSent() async throws {
+        let (_, model) = try await strip(StubBackend())
+        model.scope = .thisFrame
+        model.choose(precision: .approximate)
+        model.setIncluded(4, false)
+        XCTAssertEqual(model.options.frameDetails, [:])
+        model.send()
+        XCTAssertTrue(model.askingPrecision, "the set's precision is still required")
+    }
+
+    /// One painted frame has no strip, so the controls are the set's whatever the choice says.
+    func testWithoutTheStripTheControlsAreTheSets() throws {
+        let model = try dialog(stationary: false, backend: StubBackend())
+        model.scope = .thisFrame
+        model.choose(precision: .exact)
+        model.toggle(tag: "snow")
+        XCTAssertTrue(model.overrides.isEmpty)
+        XCTAssertEqual(model.options.precision, .exact)
+        XCTAssertEqual(model.options.tags, ["snow"])
+        XCTAssertEqual(model.options.frameDetails, [:])
+    }
+
+    func testAStripCellSaysAFramesOwnPrecision() {
+        StarLocalization.shared.languageOverride = "en"
+        defer { StarLocalization.shared.languageOverride = nil }
+        XCTAssertEqual(HorizonSubmissionPromptView.overrideLabel(overridden: false, precision: .exact), "")
+        XCTAssertEqual(HorizonSubmissionPromptView.overrideLabel(overridden: true, precision: .approximate), "● Approximate")
+        XCTAssertEqual(HorizonSubmissionPromptView.overrideLabel(overridden: true, precision: nil), "●")
+    }
+
+    func testWithNothingIncludedNothingIsSentOrEstimated() async throws {
+        let backend = StubBackend()
+        let (_, model) = try await strip(backend)
+        for frame in 0..<13 { model.setIncluded(frame, false) }
+        XCTAssertEqual(model.horizonCount, 0)
+        XCTAssertEqual(model.estimate, .noSelection)
+        XCTAssertFalse(backend.estimates.contains { $0.frames?.isEmpty == true })
+        var sent = 0
+        model.onSend = { _ in sent += 1 }
+        model.precision = .exact
+        model.send()
+        XCTAssertEqual(sent, 0)
+        model.precision = nil
+        model.send()
+        XCTAssertFalse(model.askingPrecision)
+    }
+
+    func testShowingAFrameShowsItsOwnLineReadFromDiskWithoutASave() async throws {
+        let (_, model) = try await strip(StubBackend(), line: { index, width, height in
+            XCTAssertEqual([width, height], [2, 20])
+            return [index, index]
+        })
+        XCTAssertEqual(model.shownLine?.line, [10, 10], "this session's save")
+        model.show(7)
+        XCTAssertEqual(model.shownFrame, 7)
+        try await wait { model.shownLine?.line == [7, 7] }
+        model.moveShown(by: 1)
+        XCTAssertEqual(model.shownFrame, 8)
+        try await wait { model.shownLine?.line == [8, 8] }
+        model.moveShown(by: -7)
+        XCTAssertEqual(model.shownLine?.line, [10, 10])
+        model.moveShown(by: -2)
+        XCTAssertEqual(model.shownFrame, 1, "no further than the first")
+        model.loadCell(9)
+        try await wait { model.lines[9]?.line == [9, 9] }
+    }
+
+    func testBackToPaintingOpensTheFrameShown() async throws {
+        var opened: [Int] = []
+        let backend = StubBackend()
+        let (flow, model) = try await strip(backend, reopened: { _, frame in opened.append(frame) })
+        model.show(11)
+        model.backToPainting()
+        XCTAssertEqual(opened, [11])
+        XCTAssertEqual(flow.saves.map(\.frameIndex), [4, 1], "still to be offered")
+        XCTAssertTrue(backend.starts.isEmpty)
+    }
+
+    func testOnlyAMovingSequenceWithSeveralPaintedFramesHasAStrip() async throws {
+        let backend = StubBackend()
+        backend.painted = [0, 1, 2]
+        let stationary = try dialog(backend: backend)
+        let single = try dialog(stationary: false, backend: StubBackend())
+        for model in [stationary, single] {
+            model.appear()
+            try await wait { model.estimate != .estimating }
+            XCTAssertFalse(model.showsStrip)
+        }
+        stationary.setIncluded(1, false)
+        XCTAssertNil(stationary.options.frames)
+    }
+
+    /// Laid out, never shown.
+    func testTheStripTakesRoomInTheView() async throws {
+        func height(_ model: HorizonSubmissionDialogModel) -> CGFloat {
+            NSHostingView(rootView: HorizonSubmissionPromptView(model: model)).fittingSize.height
+        }
+        let (_, model) = try await strip(StubBackend())
+        let single = try dialog(stationary: false, backend: StubBackend())
+        XCTAssertGreaterThan(height(model), height(single) + 90)
     }
 
     func testAResumedUploadShowsItsCount() async throws {
@@ -502,6 +722,28 @@ final class HorizonSubmissionPromptTests: XCTestCase {
         XCTAssertTrue(backend.starts.isEmpty)
     }
 
+    func testBackToPaintingOpensTheFrameShownAndTheNextContinueOffersAgain() throws {
+        let backend = StubBackend()
+        let model = sequence(Prefs(.ask), backend: backend, uploads: HorizonSubmissionUploads())
+        model.horizonPainterMode = .startup
+        model.horizonPainterStartupFrameIndices = [1, 3, 5]
+        model.horizonPainterStartupFramePosition = 2
+        for frame in [1, 3, 5] {
+            model.recordHorizonSave(frameIndex: frame, line: [15, 15], width: 2, height: 20, automatic: [10, 10])
+        }
+        model.offerHorizonSubmission(savedFrameIndex: 5)
+        model.continueToRemovalFromHorizonPainter()
+        let dialog = try XCTUnwrap(model.horizonSubmission.dialog)
+        dialog.show(3)
+        dialog.backToPainting()
+        XCTAssertEqual(model.currentIndex, 3)
+        XCTAssertEqual(model.horizonPainterStartupFramePosition, 2, "the last, so Continue ends the painting")
+        XCTAssertTrue(backend.starts.isEmpty)
+        model.recordHorizonSave(frameIndex: 3, line: [12, 12], width: 2, height: 20, automatic: [10, 10])
+        model.offerHorizonSubmission(savedFrameIndex: 3)
+        XCTAssertNotNil(model.horizonSubmission.dialog)
+    }
+
     // MARK: - the background upload
 
     func testContinueDoesNotWaitAndTheUploadOutlivesTheSequence() async throws {
@@ -595,7 +837,9 @@ final class HorizonSubmissionPromptTests: XCTestCase {
         defer { StarLocalization.shared.languageOverride = nil }
         let names = ["title", "precision_question", "precision_needed.title", "precision_needed.message", "exact", "approximate", "ground_instruction", "back_to_painting", "tags",
                      "extra_frames", "full_resolution", "estimating", "estimate", "estimate_failed", "licence", "send", "not_now",
-                     "title_many", "set_explanation", "precision_question_many", "send_many", "precision_needed.message_many"]
+                     "title_many", "set_explanation", "precision_question_many", "send_many", "precision_needed.message_many",
+                     "frame_position", "include_all",
+                     "scope.all", "scope.frame", "use_set"]
             + HorizonSubmissionPrompt.tags.map { "tag.\($0)" }
             + ["preparing", "uploading", "waiting", "finishing", "done", "failed", "retry_later", "copy",
                "preparing_many", "uploading_many", "done_many"].map { "upload.\($0)" }

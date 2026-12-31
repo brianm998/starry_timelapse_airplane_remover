@@ -35,10 +35,14 @@ concurrency:
   # only pull_request runs are cancelled by a newer push; a develop run is never cancelled
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 jobs:
   macos:
     name: macOS universal LGPL (macos-15)
     runs-on: macos-15
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 

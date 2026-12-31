@@ -73,6 +73,9 @@ concurrency:
   # Release tags have their own group and are never cancelled.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 jobs:
   # ─── macOS: one universal binary, both slices built on the arm64 runner ─────────
   # A caller only wants the artifact, and the cache is saved only by a job that passed the smoke tests, so a hit is
@@ -82,6 +85,7 @@ jobs:
     name: ffmpeg (macOS lookup)
     if: ${{ inputs.platforms && contains(inputs.platforms, 'macos') && !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
       hit: ${{ steps.cache.outputs.cache-hit }}
     steps:
@@ -121,6 +125,7 @@ jobs:
       && needs.macos-lookup.outputs.hit != 'true' }}
     # macos-15 (arm64), not macos-14: GitHub retired the macos-14 image on 2026-11-02 and cancels its jobs outright.
     runs-on: macos-15
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -172,6 +177,7 @@ jobs:
     name: Linux ${{ matrix.target }}
     if: ${{ !inputs.platforms || contains(inputs.platforms, 'linux') }}
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -235,6 +241,7 @@ jobs:
     name: Windows windows-x64
     if: ${{ !inputs.platforms || contains(inputs.platforms, 'windows') }}
     runs-on: windows-2022
+    timeout-minutes: 120
     defaults:
       run:
         shell: msys2 {0}

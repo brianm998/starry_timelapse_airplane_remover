@@ -129,6 +129,9 @@
     "uiPainterWaitsForExtraction": {
       "sequence": "test_data/test_a7sii_10"
     },
+    "uiKeysUnderStartupQuestions": {
+      "sequence": "test_data/test_a7sii_10"
+    },
     "uiKeysWhilePainting": {
       "sequence": "test_data/test_a7sii_10"
     },

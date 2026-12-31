@@ -1,0 +1,149 @@
+{
+  "github_error": null,
+  "schema": 1,
+  "submissions": [
+    {
+      "bit_depth": null,
+      "camera": null,
+      "can_decide": true,
+      "created": "2026-12-02T18:40:42Z",
+      "findings": {
+        "duplicate_of": {},
+        "first_fit": [],
+        "lines": []
+      },
+      "folder": "/corpus/incoming/0123456789abcdef",
+      "format": null,
+      "frame_count": null,
+      "frames": [
+        {
+          "file": "frames/a.tif",
+          "index": null,
+          "name": "a.tif",
+          "role": null
+        }
+      ],
+      "height": 4,
+      "id": "0123456789abcdef",
+      "import_problems": [],
+      "interaction": [],
+      "issue": 1,
+      "issue_url": "https://github.com/brianm998/star-horizon-test-data/issues/1",
+      "kind": "stationary",
+      "masks": [
+        {
+          "applies_to": "all",
+          "file": "masks/horizon.png",
+          "picture": "",
+          "precision": "exact",
+          "tags": [
+            "snow"
+          ]
+        }
+      ],
+      "notes": "<b>hi</b>",
+      "origin": "github",
+      "owner_notes": "",
+      "precision": "exact",
+      "sequence": "seq",
+      "state": "open",
+      "tags": [
+        "snow"
+      ],
+      "why_not": null,
+      "width": 8
+    },
+    {
+      "bit_depth": 16,
+      "camera": "Olympus E-M1X",
+      "can_decide": true,
+      "created": "2026-12-27T21:26:22-08:00",
+      "findings": {
+        "duplicate_of": {
+          "p0-old": 2
+        },
+        "first_fit": [
+          {
+            "bad": true,
+            "method": "automatic",
+            "sky_miss_pct": 3.0,
+            "star_version": "1.0.0",
+            "text": "first fit (star 1.0.0, automatic): sky miss 3.0%"
+          }
+        ],
+        "lines": [
+          "hard nearDuplicate: 2 frame(s) look like corpus sample p0-old",
+          "soft darkSky: x"
+        ]
+      },
+      "folder": "/corpus/incoming/p0-03_21_2026-m1x-1",
+      "format": "tiff",
+      "frame_count": 885,
+      "frames": [
+        {
+          "file": "frames/a.tif",
+          "index": 0,
+          "name": "a.tif",
+          "role": "masked"
+        },
+        {
+          "file": "frames/b.tif",
+          "index": 1,
+          "name": "b.tif",
+          "role": "masked"
+        }
+      ],
+      "height": 4,
+      "id": "p0-03_21_2026-m1x-1",
+      "import_problems": [
+        "frame 7 is missing"
+      ],
+      "interaction": [
+        {
+          "band": "interaction/a-band.tif",
+          "first_mask": "interaction/a-first.tif",
+          "frame": "a.tif",
+          "method": "combined-band",
+          "star_version": "1.0.0"
+        }
+      ],
+      "issue": null,
+      "issue_url": null,
+      "kind": "moving",
+      "masks": [
+        {
+          "applies_to": "a.tif",
+          "file": "masks/a.tif",
+          "picture": "a.png",
+          "precision": "",
+          "tags": [
+            "snow",
+            "trees_near"
+          ]
+        },
+        {
+          "applies_to": "b.tif",
+          "file": "masks/b.tif",
+          "picture": "",
+          "precision": "",
+          "tags": [
+            "snow",
+            "trees_near"
+          ]
+        }
+      ],
+      "notes": "**bold** [link](https://example.com)",
+      "origin": "local",
+      "owner_notes": "",
+      "precision": null,
+      "sequence": "seq",
+      "state": null,
+      "tags": [
+        "snow",
+        "trees_near"
+      ],
+      "why_not": null,
+      "width": 8
+    }
+  ]
+}

@@ -55,6 +55,12 @@ struct IngestAcceptCommand: ParsableCommand {
     @Option(name: .long, help: "Comma separated scene tags to add")
     var tags: String?
 
+    @Option(name: .long, help: """
+        JSON file of per-frame values, {"frames": [{"applies_to", "precision", "tags"}]}, naming every \
+        mask's frame; it replaces the submitted per-mask values, --precision and --tags
+        """)
+    var maskDetails: String?
+
     @OptionGroup var corpus: IngestRootOption
 
     @Option(name: .long, help: "Manifest (default: horizon_test_bench/corpus/manifest.json)")
@@ -72,7 +78,8 @@ struct IngestAcceptCommand: ParsableCommand {
         try Ingest.accept(
             id: id, root: corpus.path,
             manifestPath: manifest ?? CorpusLoader.defaultManifestPath,
-            precision: precision, tags: list, force: force, separateGroup: separateGroup)
+            precision: precision, tags: list, maskDetails: maskDetails, force: force,
+            separateGroup: separateGroup)
     }
 }
 

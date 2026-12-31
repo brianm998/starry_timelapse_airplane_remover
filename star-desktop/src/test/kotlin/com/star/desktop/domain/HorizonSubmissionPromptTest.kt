@@ -3,6 +3,7 @@ package com.star.desktop.domain
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.star.desktop.domain.HorizonSubmissionDialogModel.Scope
 import com.star.desktop.data.AutomaticHorizon
 import com.star.desktop.data.ExportRepository
 import com.star.desktop.data.FrameRepository
@@ -129,12 +130,14 @@ class HorizonSubmissionPromptTest {
     private val sent = mutableListOf<HorizonSubmissionOptions>()
     private val sentCounts = mutableListOf<Int>()
     private val reopened = mutableListOf<HorizonSubmissionRequest>()
+    private val reopenedAt = mutableListOf<Int>()
 
     private fun offer(flow: HorizonSubmissionFlow, savedFrame: Int, stationary: Boolean = true, startup: List<Int>? = null, relay: Boolean = true) {
         flow.offer(
             savedFrame, stationary, startup, relay,
             makeDialog = { HorizonSubmissionDialogModel(scope, it, stationary, "s", stub) },
-            send = { options, count -> sent += options; sentCounts += count }, reopen = { reopened += it },
+            send = { options, count -> sent += options; sentCounts += count },
+            reopen = { request, frame -> reopened += request; reopenedAt += frame },
         )
     }
 
@@ -368,6 +371,201 @@ class HorizonSubmissionPromptTest {
         assertEquals(5, later.items.value.single().horizonCount)
     }
 
+    // ---- the strip ----
+
+    /** Thirteen painted frames, two of them saved this session; frames without a save have their line read. */
+    private fun strip(): Pair<HorizonSubmissionFlow, HorizonSubmissionDialogModel> {
+        stub.painted = (0 until 13).toList()
+        val flow = HorizonSubmissionFlow(question(HorizonSubmissionPreference.ASK))
+        flow.record(save(4, true))
+        flow.record(save(1, false))
+        flow.offer(
+            1, false, null, true,
+            makeDialog = {
+                HorizonSubmissionDialogModel(scope, it, false, "s", stub, loadLine = { i -> HorizonSave(i, false, listOf(i, i), 2, 20) })
+            },
+            send = { options, count -> sent += options; sentCounts += count },
+            reopen = { request, frame -> reopened += request; reopenedAt += frame },
+        )
+        val model = assertNotNull(flow.dialog.value)
+        assertEquals(listOf(1, 4), model.frames, "the saves, until an estimate answers")
+        assertFalse(model.canChoose)
+        model.setIncluded(1, false)
+        assertEquals(emptySet(), model.excluded, "nothing to choose yet")
+        model.appear()
+        return flow to model
+    }
+
+    @Test fun everyPaintedFrameIsListedAndIncluded() {
+        val (_, model) = strip()
+        assertTrue(model.showsStrip)
+        assertEquals((0 until 13).toList(), model.frames)
+        assertEquals((0 until 13).toList(), model.included)
+        assertEquals(4, model.shownFrame, "the preview's")
+        assertEquals(5, model.shownPosition)
+        assertEquals(0, model.options.framesCount)
+    }
+
+    @Test fun leavingThreeOutSendsTheOtherTen() {
+        val (_, model) = strip()
+        listOf(2, 4, 12).forEach { model.setIncluded(it, false) }
+        val others = listOf(0, 1, 3, 5, 6, 7, 8, 9, 10, 11)
+        assertEquals(others, model.options.framesList.toList())
+        assertEquals(others, stub.estimates.last().framesList.toList())
+        assertEquals(10, model.horizonCount)
+        stub.painted = others
+        model.setIncluded(12, true)
+        assertEquals((0 until 13).toList(), model.frames, "a later estimate does not shrink the list")
+        model.includeAll()
+        assertEquals(0, model.options.framesCount)
+        assertEquals(13, model.horizonCount)
+        model.setIncluded(0, false)
+        model.precision = HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_EXACT
+        model.send()
+        assertEquals((1 until 13).toList(), sent.single().framesList.toList())
+        assertEquals(listOf(12), sentCounts)
+    }
+
+    // ---- a frame's own details ----
+
+    private val exactly = HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_EXACT
+    private val roughly = HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_APPROXIMATE
+    private val unsaid = HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_UNSPECIFIED
+
+    private fun details(model: HorizonSubmissionDialogModel) =
+        model.options.frameDetailsList.map { Triple(it.frameIndex, it.precision, it.tagsList.toList()) }
+
+    @Test fun exactForAllAndApproximateOnTwoFramesSendsTwoDetails() {
+        val (_, model) = strip()
+        model.choose(exactly)
+        model.toggle("snow")
+        model.detailScope = Scope.ThisFrame
+        model.choose(roughly)
+        model.show(7)
+        assertEquals(Scope.ThisFrame, model.detailScope, "moving keeps the choice")
+        assertEquals(exactly, model.editedPrecision, "the set's, until the frame has its own")
+        model.choose(roughly)
+        assertEquals(exactly, model.options.precision)
+        assertEquals(listOf("snow"), model.options.tagsList.toList())
+        assertEquals(listOf(Triple(4, roughly, listOf("snow")), Triple(7, roughly, listOf("snow"))), details(model))
+    }
+
+    @Test fun changingTheSetLeavesOverriddenFramesAloneUntilReset() {
+        val (_, model) = strip()
+        model.choose(exactly)
+        model.detailScope = Scope.ThisFrame
+        model.choose(exactly) // equal to the set's, and still its own
+        model.toggle("moon")
+        val asked = stub.estimates.size
+        model.detailScope = Scope.AllFrames
+        assertEquals(emptySet(), model.editedTags, "the set's")
+        model.choose(roughly)
+        model.toggle("water")
+        assertEquals(exactly, model.precisionOf(4))
+        assertEquals(setOf("moon"), model.tagsOf(4))
+        assertEquals(roughly, model.precisionOf(5))
+        assertEquals(listOf(Triple(4, exactly, listOf("moon"))), details(model))
+        model.useSetDetails()
+        assertNull(model.overrides[4])
+        assertEquals(roughly, model.precisionOf(4))
+        assertEquals(setOf("water"), model.tagsOf(4))
+        assertEquals(emptyList(), details(model))
+        assertEquals(asked, stub.estimates.size, "the size does not depend on these")
+    }
+
+    @Test fun aPrecisionOnlyOverrideIsSentWithTheSetsTagsAndATagOnlyOneWithNoPrecision() {
+        val (_, model) = strip()
+        model.toggle("city_lights")
+        model.toggle("trees_far")
+        model.detailScope = Scope.ThisFrame
+        model.choose(roughly)
+        model.show(2)
+        model.toggle("city_lights")
+        assertEquals(
+            listOf(Triple(2, unsaid, listOf("trees_far")), Triple(4, roughly, listOf("trees_far", "city_lights"))),
+            details(model),
+        )
+    }
+
+    @Test fun anOverrideOnAnUntickedFrameIsNotSent() {
+        val (_, model) = strip()
+        model.detailScope = Scope.ThisFrame
+        model.choose(roughly)
+        model.setIncluded(4, false)
+        assertEquals(emptyList(), details(model))
+        model.send()
+        assertTrue(model.askingPrecision, "the set's precision is still required")
+    }
+
+    /** One painted frame has no strip, so the controls are the set's whatever the choice says. */
+    @Test fun withoutTheStripTheControlsAreTheSets() {
+        val (_, model) = dialog(stationary = false)
+        model.detailScope = Scope.ThisFrame
+        model.choose(exactly)
+        model.toggle("snow")
+        assertTrue(model.overrides.isEmpty())
+        assertEquals(exactly, model.options.precision)
+        assertEquals(listOf("snow"), model.options.tagsList.toList())
+        assertEquals(emptyList(), details(model))
+    }
+
+    @Test fun withNothingIncludedNothingIsSentOrEstimated() {
+        val (_, model) = strip()
+        (0 until 13).forEach { model.setIncluded(it, false) }
+        assertEquals(0, model.horizonCount)
+        assertEquals(HorizonSubmissionDialogModel.Estimate.NoSelection, model.estimate)
+        // no frames would mean every frame, so the last one asked still names one
+        assertEquals(listOf(12), stub.estimates.last().framesList.toList())
+        model.send()
+        assertFalse(model.askingPrecision)
+        model.precision = HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_EXACT
+        model.send()
+        assertEquals(emptyList(), sent)
+    }
+
+    @Test fun showingAFrameShowsItsOwnLineReadFromDiskWithoutASave() {
+        val (_, model) = strip()
+        assertEquals(listOf(10, 10), model.shownLine?.line, "this session's save")
+        model.show(7)
+        assertEquals(7, model.shownFrame)
+        assertEquals(listOf(7, 7), model.shownLine?.line)
+        model.moveShown(1)
+        assertEquals(listOf(8, 8), model.shownLine?.line)
+        model.moveShown(-7)
+        assertEquals(listOf(10, 10), model.shownLine?.line)
+        model.moveShown(-2)
+        assertEquals(1, model.shownFrame, "no further than the first")
+        model.loadCell(9)
+        assertEquals(listOf(9, 9), model.line(9)?.line)
+    }
+
+    @Test fun backToPaintingOpensTheFrameShownAndTheSavesAreKept() {
+        val (flow, model) = strip()
+        model.show(11)
+        model.backToPainting()
+        assertEquals(listOf(11), reopenedAt)
+        assertEquals(listOf(4, 1), flow.saves.map { it.frameIndex }, "still to be offered")
+        assertEquals(emptyList(), sent)
+        assertEquals(emptyList(), stub.starts)
+
+        // the next Continue offers again
+        offer(flow, 11, stationary = false)
+        assertNotNull(flow.dialog.value)
+    }
+
+    @Test fun onlyAMovingSequenceWithSeveralPaintedFramesHasAStrip() {
+        stub.painted = listOf(0, 1, 2)
+        val (_, stationary) = dialog()
+        stationary.appear()
+        assertFalse(stationary.showsStrip)
+        stationary.setIncluded(1, false)
+        assertEquals(0, stationary.options.framesCount)
+        stub.painted = listOf(0)
+        val (_, single) = dialog(stationary = false)
+        single.appear()
+        assertFalse(single.showsStrip)
+    }
+
     // ---- going back to painting ----
 
     private fun sequence(): SequenceViewModel {
@@ -390,6 +588,14 @@ class HorizonSubmissionPromptTest {
         assertEquals(emptyList(), sent)
         assertEquals(emptyList(), stub.starts)
         assertEquals("the saved mask", mask.readText())
+    }
+
+    @Test fun theStartupPainterOpensTheFrameShownAtTheLastPosition() {
+        val vm = sequence()
+        vm.backToHorizonPainting(3, listOf(1, 3, 5))
+        assertEquals(3, vm.currentIndex.value)
+        assertEquals(2, vm.startupHorizonPosition.value)
+        assertFalse(vm.startupHorizonHasMore(), "so Continue ends the painting and offers again")
     }
 
     @Test fun theStartupPainterComesBackAtItsLastFrame() {
@@ -489,6 +695,7 @@ class HorizonSubmissionPromptTest {
             "title", "precision_question", "precision_needed.title", "precision_needed.message", "exact", "approximate", "ground_instruction", "back_to_painting", "tags", "extra_frames",
             "full_resolution", "estimating", "estimate", "estimate_failed", "licence", "send", "not_now",
             "title_many", "set_explanation", "precision_question_many", "send_many", "precision_needed.message_many",
+            "frame_position", "include_all", "scope.all", "scope.frame", "use_set",
         ) + HorizonSubmissionPrompt.tags.map { "tag.$it" } +
             listOf(
                 "preparing", "uploading", "waiting", "finishing", "done", "failed", "retry_later", "copy",

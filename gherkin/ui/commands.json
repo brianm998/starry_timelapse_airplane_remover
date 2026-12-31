@@ -92,7 +92,8 @@
     {
       "id": "decisionTreeAll",
       "label": "ui.decision_tree_all",
-      "menu": "actions"
+      "menu": "actions",
+      "shortcut": "d"
     },
     {
       "id": "decisionTreeAutoOnly",

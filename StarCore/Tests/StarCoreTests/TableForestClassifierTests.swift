@@ -34,7 +34,8 @@ final class TableForestClassifierTests: XCTestCase {
         XCTAssertFalse(rows.isEmpty)
         let cases = OutlierGroupFeature.allCases
         for (i, row) in rows.enumerated() {
-            XCTAssertEqual(row.count, cases.count)
+            // the fixture predates the resolution independent features, which follow these
+            XCTAssertEqual(row.count, 35)
             let byFeature = Dictionary(uniqueKeysWithValues: zip(cases, row))
             let vector = model.featureCases.map { byFeature[$0] ?? 0 }
             XCTAssertEqual(classifier.rawScore(vector), raw[i], accuracy: 1e-9, "raw row \(i)")

@@ -68,7 +68,7 @@ class TrainError(Exception):
 class Table:
     sequence: np.ndarray  # object array of str
     label: np.ndarray  # int8, 1 = remove
-    x: np.ndarray  # n x 35 float64, declaration order
+    x: np.ndarray  # n x len(FEATURES) float64, declaration order
 
 
 def read_table(path: Path) -> Table:
@@ -79,6 +79,9 @@ def read_table(path: Path) -> Table:
         df = pl.read_csv(path, schema_overrides=schema)
     except Exception as e:  # polars raises several types
         raise TrainError(f"cannot read {path}: {e}") from e
+    newer = FEATURES[starmodel.OLD_WIDTH :]
+    if not any(c in df.columns for c in newer):  # a table written before the newer features
+        df = df.with_columns(pl.lit(0.0).alias(c) for c in newer)
     missing = [c for c in ["sequence", "label", *FEATURES] if c not in df.columns]
     if missing:
         raise TrainError(f"{path} lacks columns: {', '.join(missing)}")
@@ -92,13 +95,15 @@ def read_table(path: Path) -> Table:
 def _parse_rows(lines: list[bytes]) -> np.ndarray:
     if not lines:
         return np.empty((0, len(FEATURES)))
+    width = lines[0].count(b",") + 1
+    names = FEATURES[: starmodel.OLD_WIDTH] if width == starmodel.OLD_WIDTH else FEATURES
     df = pl.read_csv(
         io.BytesIO(b"".join(lines)),
         has_header=False,
-        new_columns=FEATURES,
-        schema=dict.fromkeys(FEATURES, pl.Float64),
+        new_columns=names,
+        schema=dict.fromkeys(names, pl.Float64),
     )
-    return df.to_numpy().astype(np.float64)
+    return starmodel.widen(df.to_numpy().astype(np.float64))
 
 
 def _read_legacy_file(path: Path, every: int, batch_lines: int) -> np.ndarray:
@@ -119,7 +124,8 @@ def _read_legacy_file(path: Path, every: int, batch_lines: int) -> np.ndarray:
 def read_legacy(
     directory: Path, negative_every: int = 1, batch_lines: int = 500_000
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Read positive_data.csv and negative_data.csv: no header, 35 values in declaration order.
+    """Read positive_data.csv and negative_data.csv: no header, one value per feature in declaration order
+    (or starmodel.OLD_WIDTH of them).
 
     Whatever names file sits beside them is never read. Returns x, label, weight; every Nth keep
     row is kept with weight N.
@@ -393,7 +399,7 @@ def build_model(
 
 
 def synthetic_table(seed: int = 7, rows_per_sequence: int = 1500) -> Table:
-    """Three sequences, 35 features, removals signalled by a few of them."""
+    """Three sequences, every feature, removals signalled by a few of them."""
     rng = np.random.default_rng(seed)
     seqs, labels, xs = [], [], []
     for s, name in enumerate(["seqA", "seqB", "seqC"]):

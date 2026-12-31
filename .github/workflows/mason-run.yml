@@ -83,7 +83,7 @@ jobs:
              || opencv/ci_release_asset.sh branch-download opencv-macos15 macos libopencv2.a; then
             echo "have=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Select latest Xcode
+      - name: Select Xcode
         if: steps.have.outputs.have != 'true'
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
@@ -105,7 +105,9 @@ jobs:
     if: ${{ !cancelled() }}
     # MASON finds the job by this name: `run`, or `run (3)` for shard 3.
     name: ${{ inputs.sharded == 'true' && format('run ({0})', matrix.shard) || 'run' }}
-    runs-on: ${{ contains(fromJSON('["macos-15","macos-26","xcode-27","ubuntu-24.04","ubuntu-latest"]'), fromJSON(inputs.runs_on)) && fromJSON(inputs.runs_on) || 'ubuntu-24.04' }}
+    # `ubuntu-latest` is the label MASON's Python suites ask for (.mason/mason.toml); it runs on a named image.
+    runs-on: ${{ fromJSON(inputs.runs_on) == 'ubuntu-latest' && 'ubuntu-26.04' || contains(fromJSON('["macos-15","macos-26","xcode-27","ubuntu-24.04","ubuntu-latest"]'), fromJSON(inputs.runs_on)) && fromJSON(inputs.runs_on) || 'ubuntu-24.04' }}
+    timeout-minutes: 240
     strategy:
       # A red shard must not cancel the others: every test still runs.
       fail-fast: false
@@ -155,12 +157,12 @@ jobs:
       # (clients/swift, macOS runners) and Gradle (clients/compose).
       # star's suites need OpenCV, Eigen and StarDecisionTrees, which a task worktree on the
       # owner's Mac links from the main checkout. A runner gets them as pr-gate.yml does.
-      - name: Select latest Xcode
+      - name: Select Xcode
         if: runner.os == 'macOS'
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          # xcode-27 images carry Xcode 27.x; pin the newest non-RC. The other macOS labels keep their newest stable.
-          xcode-version: ${{ fromJSON(inputs.runs_on) == 'xcode-27' && '27.2' || 'latest-stable' }}
+          # Each macOS label names its Xcode: xcode-27 the newest non-RC 27.x, macos-26 and macos-15 the ones they default to.
+          xcode-version: ${{ fromJSON(inputs.runs_on) == 'xcode-27' && '27.2' || fromJSON(inputs.runs_on) == 'macos-26' && '26.6' || '26.3' }}
       - name: Install Eigen3
         if: runner.os == 'macOS'
         run: brew install eigen

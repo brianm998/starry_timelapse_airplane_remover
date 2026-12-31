@@ -18,8 +18,7 @@
 # StarCore/Sources/StarCore/StarResources.swift finds the second from the first: <exe dir>/../share/star.
 #
 # Why this carries the resources at all: SwiftPM puts them in StarCore_StarCore.bundle beside the
-# binary, and Xcode builds the same bundle but leaves it out of the archive's installed products
-# (Products/usr/local/bin holds only `star`). SwiftPM's generated `Bundle.module` falls back to the
+# binary, not in it. SwiftPM's generated `Bundle.module` falls back to the
 # absolute path of the build directory, so a star installed without them works on the machine that
 # built it and prints message keys on every other. They are installed as a plain `.resources` folder,
 # not a `.bundle`: pkgbuild turns anything with an Info.plist into a version-checked bundle component

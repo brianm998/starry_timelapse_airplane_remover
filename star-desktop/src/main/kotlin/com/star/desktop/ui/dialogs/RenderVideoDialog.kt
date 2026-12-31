@@ -178,7 +178,7 @@ private fun ChoiceView(app: AppViewModel, c: VideoCapabilities) {
 }
 
 /**
- * The render options: frame rate, codec, encoder, pixel format, resolution and container, each with what it is. Shared by this dialog and
+ * The render options: frame rate, resolution, codec, encoder, pixel format and container, each with what it is. Shared by this dialog and
  * the pre-processing prompt's options step, which differ in what is around it.
  */
 @Composable
@@ -260,10 +260,14 @@ internal fun RenderOptions(app: AppViewModel, state: RenderOptionsState, frameCo
     )
     rateEntry?.description?.takeIf { it.isNotEmpty() }?.let { Description(it) }
 
+    // Resolution: scaled to a height (the width follows the aspect ratio), or as the frames are.
+    val resolutionOptions = RenderVideo.RESOLUTIONS.map { it.toString() to RenderVideo.resolutionText(it) }
+    Picker(localized("ui.resolution"), resolutionOptions, choice.outputHeight.toString()) { state.choice = choice.copy(outputHeight = it.toInt()) }
+
     HorizontalDivider(color = StarColors.cellDefault)
 
-    Picker(localized("ui.codec"), codecs.map { it.codec to it.codec }, choice.codec) { choose(choice.withCodec(c, it)) }
-    codecCaps?.description?.takeIf { it.isNotEmpty() }?.let { Description(it) }
+    // A codec is named by what it is, as the gui's picker names it.
+    Picker(localized("ui.codec"), codecs.map { it.codec to it.description.ifEmpty { it.codec } }, choice.codec) { choose(choice.withCodec(c, it)) }
 
     Picker(localized("ui.encoder"), encoders.map { it.encoder to (if (it.description.isEmpty()) it.encoder else "${it.encoder} [${it.description}]") }, choice.encoder) {
         choose(choice.withEncoder(c, it))
@@ -275,12 +279,6 @@ internal fun RenderOptions(app: AppViewModel, state: RenderOptionsState, frameCo
         Description(localized("ui.n_bits_per_pixel", it.bitsPerPixel))
         if (it.bitDepths.isNotEmpty()) Description(localized("ui.bit_depths", it.bitDepths))
     }
-
-    HorizontalDivider(color = StarColors.cellDefault)
-
-    // Resolution: scaled to a height (the width follows the aspect ratio), or as the frames are.
-    val resolutionOptions = RenderVideo.RESOLUTIONS.map { it.toString() to RenderVideo.resolutionText(it) }
-    Picker(localized("ui.resolution"), resolutionOptions, choice.outputHeight.toString()) { state.choice = choice.copy(outputHeight = it.toInt()) }
 
     HorizontalDivider(color = StarColors.cellDefault)
 

@@ -83,6 +83,7 @@ suites = [
   "test-trail_tools",
   "test-decision_tree_generator",
   "test-horizon_test_bench",
+  "test-horizon_review",
   "test-gherkin",
   "test-gui",
   "test-desktop",
@@ -117,6 +118,12 @@ on_red = "develop"
 enabled = true
 gate = "pr-gate"
 exclude = []
+
+# A develop agent may start pr-gate on its own committed head with MASON's `run_workflow`, at most this many times a task
+# (docs/decisions/4451-agents-may-start-pr-gate.md). MASON still refuses a branch that changes `.github/workflows/**` or
+# `.mason/**` until the owner approves those files. Such a run is a diagnostic, never a green for the test step or landing.
+[ci.agent_runs."pr-gate.yml"]
+max_per_task = 6
 
 # Build fail_regex anchors "error: " to a diagnostic (line start or after ": "): a bare "error:" matched
 # benign output (warning text, test names) and failed a build whose exit status was 0 (#598).
@@ -175,13 +182,14 @@ level = "t0"
 [suite.t0-i18n]
 # needs no linked artifact and no network: on a node or GitHub (docs/decisions/1129, "Suites with no artifacts")
 runs_on = "ubuntu-latest" # python3 only, so it does not queue for a macOS runner (#3915)
-command = "export STAR_USE_GPU_FOR_MERGE=0 && python3 i18n/check.py && echo T0-I18N-OK"
+# The catalogue checks of pr-gate.yml's `static checks` job, so a key only one client uses is found in the test step.
+command = "export STAR_USE_GPU_FOR_MERGE=0 PYTHONDONTWRITEBYTECODE=1 && python3 i18n/check.py && python3 i18n/client_parity.py && python3 i18n/tests/test_client_parity.py && echo T0-I18N-OK"
 parser = "regex"
 pass_regex = "^T0-I18N-OK$"
 level = "t0"
 
 [suite.t0-xcodeproj]
-# Duplicate or dangling object IDs in the two pbxproj files (#2063); python3 only, so any node or GitHub.
+# Duplicate or dangling object IDs in the gui pbxproj file (#2063); python3 only, so any node or GitHub.
 runs_on = "ubuntu-latest" # python3 only, so it does not queue for a macOS runner (#3915)
 command = "export STAR_USE_GPU_FOR_MERGE=0 PYTHONDONTWRITEBYTECODE=1 && python3 scripts/ci/check_pbxproj_ids.py"
 parser = "regex"
@@ -467,6 +475,15 @@ min_tests = 86 # 88 ran
 level = "t1"
 uses = { test-suite = 1 }
 
+# horizon_review/ is the owner's macOS review app (SwiftUI, #4568): macOS only, never give it a Linux runner. It has no
+# remote package and links no artifact, so no seed-swiftpm.sh and no link-artifacts.sh.
+[suite.test-horizon_review]
+command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path horizon_review 2>&1"
+parser = "xctest"
+min_tests = 2 # not measured: the package is not written yet; 1 is refused by test_check_test_floors.py
+level = "t1"
+uses = { test-suite = 1 }
+
 [suite.test-decision_tree_generator]
 command = "bash .mason/scripts/link-artifacts.sh; bash .mason/scripts/seed-swiftpm.sh decision_tree_generator && env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --skip-update --package-path decision_tree_generator 2>&1"
 parser = "xctest"
@@ -581,8 +598,11 @@ uses = { test-suite = 1 }
 "StarCpp/**" = ["test-StarCpp", "test-StarCpp-qos", "test-StarCpp-wgpu", "build-StarCpp", "build-StarCore", "test-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench", "test-horizon_test_bench"]
 "StarCore/**" = ["test-StarCore", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench", "test-horizon_test_bench"]
 "StarCore/Sources/StarCore/Resources/Localizations/**" = ["t0-i18n"]
+# The sources i18n/client_parity.py scans for catalogue keys (entries are unioned; gui/star/** is below).
+"StarCore/Sources/StarCore/**" = ["t0-i18n"]
+"star-desktop/src/main/**" = ["t0-i18n"]
+"daemon/Sources/stard/**" = ["t0-i18n"]
 "cli/**" = ["test-cli", "build-cli"]
-"cli/star.xcodeproj/**" = ["t0-xcodeproj"]
 "gherkin/**" = ["t0-gherkin-generated"]
 "gherkin/StarGherkin/**" = ["test-gherkin"]
 "gherkin/steps.json" = ["test-gherkin"]
@@ -603,7 +623,7 @@ uses = { test-suite = 1 }
 "daemon/Package.swift" = ["build-linux"]
 # gui/ is listed by subtree and file, not `gui/**`: the map is a union, so a gui/** entry would pull test-gui
 # in for the release shell scripts too (t485). Shell scripts and entitlements map to nothing.
-"gui/star/**" = ["test-gui", "build-gui"]
+"gui/star/**" = ["test-gui", "build-gui", "t0-i18n"]
 "gui/starTests/**" = ["test-gui", "build-gui"]
 # build-gui is what compiles starUITests (test-gui never does). They also link StarGherkinKernel (the two entries below).
 "gui/starUITests/**" = ["test-gui", "build-gui"]
@@ -643,6 +663,7 @@ uses = { test-suite = 1 }
 "logging-objc/**" = []
 "removal_tools/**" = []
 "horizon_test_bench/**" = ["test-horizon_test_bench", "build-horizon_test_bench"]
+"horizon_review/**" = ["test-horizon_review"]
 # The horizon corpus gate (one test-suite slot: a release build of the bench and a run over the corpus) is selected only by
 # its inputs: gate.sh runs baseline.py, then run_eval.sh (swift build -c release, corpus-eval). It does not build or
 # run horizon_test_bench/Tests, the Makefile, relay/ or band_fit_report.py, and does not read horizon_corpus's

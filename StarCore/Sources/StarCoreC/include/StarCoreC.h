@@ -1,7 +1,9 @@
 #pragma once
 #include <stdint.h>
 
-/// Returns free + reclaimable inactive pages in bytes, system-wide.
+/// Returns the memory the machine can still hand out, in bytes, system-wide: free, purgeable
+/// and file-backed pages on macOS, MemAvailable on Linux, and on Windows the smaller of the
+/// free physical memory and the available commit.
 /// Returns 0 on failure (caller should fall back to a default estimate).
 uint64_t star_available_system_memory(void);
 
@@ -59,6 +61,8 @@ uint32_t star_physical_core_count(void);
 /// naming the signal, creates `note_path` containing the signal's name, and then hands the
 /// signal back to the OS so its own crash report — the one with the backtrace — is still
 /// written.
+///
+/// On Windows everything but SIGABRT is caught as an unhandled exception, on any thread.
 ///
 /// Both paths are copied into static buffers, so the caller's strings need not outlive the
 /// call. Either may be NULL or empty, in which case that write is skipped. Idempotent;

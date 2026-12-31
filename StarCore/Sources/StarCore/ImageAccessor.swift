@@ -570,8 +570,10 @@ public struct ImageAccessor: Sendable {
             // discarded — before the write path could report one, a full disk meant
             // star worked through the whole sequence, wrote nothing, and exited 0.
             let quality = outputJPEGQuality
+            // the input frame, whose colour profile and EXIF the output keeps
+            let source = nameForImage(frameIndex: frameIndex, ofType: .original, atSize: .original)
             let ok = try await IOWork.runUnlessCancelled(path: filename, bytes: image.byteCount) {
-                image.writeTIFFEncoding(toFilename: filename, jpegQuality: quality)
+                OutputMetadata.write(image, to: filename, sourcePath: source, jpegQuality: quality)
             }
             if !ok {
                 succeeded = false
@@ -728,6 +730,15 @@ public struct ImageAccessor: Sendable {
         return false
     }
 
+    /// Where this frame's own painted reference horizon is or would be, newest form first.  Never a shared one.
+    public func ownUserHorizonPaths(frameIndex: Int) -> [String] {
+        guard let baseFileName = frameIndexToBaseNameMap[frameIndex],
+              let dir = config.dirForImage(ofType: .userHorizon, atSize: .original)
+        else { return [] }
+        // the second is a reference painted before the markers were TIFF: still the user's
+        return ["\(dir)/\(Self.losslessIntermediateName(baseFileName))", "\(dir)/\(baseFileName)"]
+    }
+
     // Returns the path to the user-defined horizon mask for the given frame.
     // For original: checks per-frame file first, then falls back to reference.tiff, then to a
     // static sequence's computed.tiff.
@@ -739,14 +750,10 @@ public struct ImageAccessor: Sendable {
         case .original:
             guard let dir = config.dirForImage(ofType: .userHorizon, atSize: .original)
             else { return nil }
-            let perFramePath = "\(dir)/\(Self.losslessIntermediateName(baseFileName))"
-            if FileManager.default.fileExists(atPath: perFramePath) {
-                return perFramePath
-            }
-            // a reference painted before the markers were TIFF: still the user's
-            let legacyPath = "\(dir)/\(baseFileName)"
-            if FileManager.default.fileExists(atPath: legacyPath) {
-                return legacyPath
+            if let own = ownUserHorizonPaths(frameIndex: frameIndex)
+                 .first(where: { FileManager.default.fileExists(atPath: $0) })
+            {
+                return own
             }
             return StaticReferenceHorizon.sharedPath(
               inDirectory: dir, includeComputed: !config.tripodHeadWasMoving)
@@ -879,8 +886,16 @@ public struct ImageAccessor: Sendable {
     public func deleteImage(
       frameIndex: Int,
       ofType imageType: FrameViewMode,
-      atSize size: ImageDisplaySize
+      atSize size: ImageDisplaySize,
+      keepingAlignedReference: Bool = false
     ) throws {
+        // the saved aligned reference is made of these, and goes with them, unless only the
+        // subtraction is stale, which the reference does not come from
+        if size == .original, !keepingAlignedReference,
+           imageType == .starAligned || imageType == .earthAligned || imageType == .subtraction
+        {
+            AlignedReferenceStore.remove(frameIndex: frameIndex, config: config)
+        }
         if let filename = nameForImage(frameIndex: frameIndex,
                                        ofType: imageType,
                                        atSize: size)

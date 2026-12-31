@@ -10,11 +10,20 @@ public enum MultiSelectionType: String, Equatable, CaseIterable {
     case someBefore = "some previous frames ending here"
     
     var localizedName: String {
-        localized("multi_selection.\(idName)")
+        switch self {
+        case .all: localized("multi_selection.all")
+        case .allAfter: localized("multi_selection.allAfter")
+        case .allBefore: localized("multi_selection.allBefore")
+        case .someAfter: localized("multi_selection.someAfter")
+        case .someBefore: localized("multi_selection.someBefore")
+        }
     }
 
     /// "some frames" has a number the user types and no sentence under the choices.
     var takesACount: Bool { self == .someAfter || self == .someBefore }
+
+    /// A number of frames below zero is no range: the sheet's apply button (and so Return) is off.
+    func refusesCount(_ count: Int) -> Bool { takesACount && count < 0 }
 
     /// The tail of the choice's id and of its catalogue key (the case name: the rawValues are sentences).
     var idName: String {
@@ -69,7 +78,12 @@ public enum MultiSelectionRemovalType: String, Equatable, CaseIterable {
     case keepOverlaps
 
     var localizedName: String {
-        localized("multi_removal.\(rawValue)")
+        switch self {
+        case .remove: localized("multi_removal.remove")
+        case .keep: localized("multi_removal.keep")
+        case .removeOverlaps: localized("multi_removal.removeOverlaps")
+        case .keepOverlaps: localized("multi_removal.keepOverlaps")
+        }
     }
 }
 
@@ -171,6 +185,7 @@ struct MultiSelectSheetView: View {
                 Button(localized("ui.cancel")) {
                     self.isVisible = false
                 }
+                  .keyboardShortcut(.cancelAction)
                   .accessibilityIdentifier("multiselect.cancel")
                 switch multiSelectionType {
                 case .all:
@@ -187,6 +202,8 @@ struct MultiSelectSheetView: View {
                         }
                         self.isVisible = false
                     }
+                      .keyboardShortcut(.defaultAction)
+                      .disabled(multiSelectionType.refusesCount(number_of_frames))
 
                 case .allAfter:
                     Button(localized("ui.modify")) {
@@ -207,6 +224,8 @@ struct MultiSelectSheetView: View {
                         }
                         self.isVisible = false
                     }
+                      .keyboardShortcut(.defaultAction)
+                      .disabled(multiSelectionType.refusesCount(number_of_frames))
                     
                 case .allBefore:
                     Button(localized("ui.modify")) {
@@ -232,6 +251,8 @@ struct MultiSelectSheetView: View {
 
                         self.isVisible = false
                     }
+                      .keyboardShortcut(.defaultAction)
+                      .disabled(multiSelectionType.refusesCount(number_of_frames))
                 case .someAfter:
                     HStack {
                         Button(localized("ui.modify")) {
@@ -259,6 +280,8 @@ struct MultiSelectSheetView: View {
                             
                             self.isVisible = false
                         }
+                          .keyboardShortcut(.defaultAction)
+                          .disabled(multiSelectionType.refusesCount(number_of_frames))
                         Text(localized("ui.the_next"))
                         TextField("", value: $number_of_frames, format: .number)
                           .frame(maxWidth: 40)
@@ -290,6 +313,8 @@ struct MultiSelectSheetView: View {
                             
                             self.isVisible = false
                         }
+                          .keyboardShortcut(.defaultAction)
+                          .disabled(multiSelectionType.refusesCount(number_of_frames))
                         Text(localized("ui.the_previous"))
                         TextField("", value: $number_of_frames, format: .number)
                           .frame(maxWidth: 40)

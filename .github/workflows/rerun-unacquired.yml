@@ -1,9 +1,9 @@
 name: Rerun unacquired jobs
 
 # GitHub sometimes never gives a hosted job (mostly macOS) a runner: the job is cancelled with no steps and the run
-# shows red although no code failed. This reruns such a run's failed jobs, at most three times: a develop push run while
-# its commit is still develop's tip, and the nightly macOS checks (macos-nightly.yml, the full Gherkin run) while no
-# other run of theirs is waiting or has replaced them; .github/scripts/rerun_unacquired.py decides. MASON's mason/**
+# shows red although no code failed. This reruns such a run's failed jobs: a develop push run at most three times, while
+# its commit is still develop's tip, and the nightly macOS checks (macos-nightly.yml, the full Gherkin run) at most
+# twelve times, while no other run of theirs is waiting or has replaced them; .github/scripts/rerun_unacquired.py decides. MASON's mason/**
 # branches are left to MASON.
 # A workflow_run trigger and a schedule only fire from the copy of this file on the default branch.
 
@@ -25,8 +25,6 @@ on:
     - cron: '41 */2 * * *'
 
 permissions:
-  actions: write
-  checks: read
   contents: read
 
 jobs:
@@ -42,6 +40,10 @@ jobs:
       || github.event.workflow_run.path == '.github/workflows/gherkin.yml'))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      actions: write   # reruns failed jobs
+      checks: read
+      contents: read
     steps:
       # the default branch's code, never the triggering run's head
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5

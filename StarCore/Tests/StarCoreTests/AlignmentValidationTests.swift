@@ -612,13 +612,30 @@ final class AlignmentValidationTests: XCTestCase {
 
     /// Runs static validation over a sequence whose frame `i` measured a sky moving
     /// `shift(i)`, returning what was aborted with and each frame's stored set.
+    ///
+    /// With `times`, the frames are flat, so no gap can be measured, and their files are
+    /// stamped with those modification times.
     private func validateStatic(
+      times: [TimeInterval]? = nil,
       _ shift: (Int) -> (Double, Double)
     ) async throws -> (aborts: [String], stored: [HomographyResultsCodable]) {
-        let harness = try await FrameHarness.make(frameCount: 10, named: "fast-stars")
+        var writer: ((Int) -> PixelatedImage)? = nil
+        if times != nil {
+            writer = { _ in FrameHarness.sixteenBitMask(width: 128, height: 96, at: 0) }
+        }
+        let harness = try await FrameHarness.make(frameCount: 10, frameWriter: writer,
+                                                  named: "fast-stars")
         defer { harness.cleanUp() }
+        if let times {
+            let names = await harness.imageSequence.filenames
+            for (name, time) in zip(names, times) {
+                try FileManager.default.setAttributes(
+                  [.modificationDate: Date(timeIntervalSince1970: time)], ofItemAtPath: name)
+            }
+        }
         await harness.updateConfig {
             $0.useGPUForMerge = false
+            $0.horizonDetectionEnabled = false
             $0.imageWidth = 6000        // 24MP, so the limit is 20px
             $0.imageHeight = 4000
         }
@@ -649,6 +666,65 @@ final class AlignmentValidationTests: XCTestCase {
             if let set = await frame.getNeighborStarHomography() { stored.append(set) }
         }
         return (messages.values, stored)
+    }
+
+    // MARK: - gaps nothing can measure
+
+    private func offsetsStored(_ stored: [HomographyResultsCodable]) -> [Int: [Int]] {
+        Dictionary(uniqueKeysWithValues: stored.map {
+            ($0.frameIndex, $0.neighborHomography.map(\.frameIndex).sorted())
+        })
+    }
+
+    func testNoFrameIsMergedAcrossAnUnmeasuredLongGap() async throws {
+        // 30s apart, with 270s between frames 5 and 6
+        let times = (0..<10).map { 1_700_000_000 + Double($0) * 30 + ($0 > 5 ? 240 : 0) }
+        let run = try await validateStatic(times: times) { _ in (2, 1) }
+        XCTAssertEqual(run.aborts, [])
+        let stored = offsetsStored(run.stored)
+        XCTAssertEqual(stored.count, 10)
+        for (frame, neighbours) in stored {
+            let natural = neighborIndices(for: frame, alignmentNumber: 8, frameCount: 10)
+            XCTAssertEqual(neighbours, natural.filter { ($0 <= 5) == (frame <= 5) },
+                           "frame \(frame)")
+        }
+        XCTAssertEqual(stored[0], [1, 2, 3, 4], "a frame away from the gap keeps its set")
+    }
+
+    func testARegularSequenceThatCannotBeMeasuredKeepsEveryNeighbour() async throws {
+        let times = (0..<10).map { 1_700_000_000 + Double($0) * 30 }
+        let run = try await validateStatic(times: times) { _ in (2, 1) }
+        let stored = offsetsStored(run.stored)
+        XCTAssertEqual(stored.count, 10)
+        for (frame, neighbours) in stored {
+            XCTAssertEqual(neighbours,
+                           neighborIndices(for: frame, alignmentNumber: 8, frameCount: 10),
+                           "frame \(frame)")
+        }
+        // and the warps are the nominal ones
+        for set in run.stored {
+            for warp in set.neighborHomography {
+                let d = Double(warp.frameIndex - set.frameIndex)
+                XCTAssertEqual(try XCTUnwrap(warp.homography)[2], 2 * d, accuracy: 1e-6)
+            }
+        }
+    }
+
+    func testTheLogSaysAllNominalOnlyWhenEveryGapWasMeasured() {
+        XCTAssertEqual(staticCadenceSummary(gapCount: 9, anomalousCount: 0, unmeasured: [],
+                                            excludedCount: 0, timesTrusted: false),
+                       "static cadence check: 9 of 9 gaps measured, all nominal")
+        for trusted in [true, false] {
+            let line = staticCadenceSummary(gapCount: 9, anomalousCount: 0, unmeasured: [5, 2],
+                                            excludedCount: trusted ? 1 : 0, timesTrusted: trusted)
+            XCTAssertFalse(line.contains("all nominal"), line)
+            XCTAssertTrue(line.contains("7 of 9 gaps measured"), line)
+            XCTAssertTrue(line.contains("2-3, 5-6"), line)
+        }
+        let long = staticCadenceSummary(gapCount: 30, anomalousCount: 0,
+                                        unmeasured: Array(0..<30),
+                                        excludedCount: 0, timesTrusted: false)
+        XCTAssertTrue(long.contains("and 20 more"), long)
     }
 
     func testAStaticSequenceWithFastStarsIsStamped() async throws {

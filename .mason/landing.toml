@@ -36,10 +36,13 @@ parallel = 1
 # test-horizon_test_bench is here for the same reason: pr-gate runs no bench tests (task #1429, docs/decisions/1425).
 # test-StarCore, test-daemon, build-cli and build-daemon stand in for pr-gate's macOS job, which is skipped on
 # mason/ci/<batch> (task #3882, docs/decisions/3628): a landing does not wait for a GitHub macOS runner.
+# test-horizon_review: pr-gate runs nothing of horizon_review/ (task #4568).
 [[tier]]
 name = "batch"
-suites = ["test-desktop", "test-gui", "test-StarCpp", "test-cli", "test-horizon_test_bench", "test-StarCore", "test-daemon", "build-cli", "build-daemon"]
+suites = ["test-desktop", "test-gui", "test-StarCpp", "test-cli", "test-horizon_test_bench", "test-horizon_review", "test-StarCore", "test-daemon", "build-cli", "build-daemon"]
 
 [on_red]
 # A red CI run is rerun once (the whole run: MASON does not tell an infrastructure red from a real one).
-ladder = ["rerun-failed", "blame-by-impact", "bisect", "ask"]
+# blame-by-author (2026-12-30): a red whose failing tests only one member added sends that member back
+# at once, before the batch is split.
+ladder = ["rerun-failed", "blame-by-author", "blame-by-impact", "bisect", "ask"]

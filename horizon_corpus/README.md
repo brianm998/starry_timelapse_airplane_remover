@@ -11,6 +11,7 @@ Tooling around star's horizon corpus (`/mammoth/star_horizon_test_data`, or `STA
 | `nightly.py eval\|file` | the nightly run below (docs/stages/s1458.md, docs/stages/s2167.md) |
 | `drain.py` | moves user submissions from GitHub to the corpus, below (docs/stages/s1455.md) |
 | `review.py` | a local page to accept or reject the drained submissions, below |
+| `catalog.py` | each submission's and sample's camera and the owner's notes, below |
 | `tests/` | `python3 -m unittest discover horizon_corpus/tests`, MASON suite `t0-horizon-corpus-tools` |
 
 ## The nightly run
@@ -116,6 +117,34 @@ and with the default values. `tune.md` and `tune.json` list per fold the chosen 
 metrics, then the mean held-out improvement (positive = tuned is better) and how many folds got worse. A tuned value
 is only worth proposing as a new default when it improves the held-out mean and makes no fold more than 10% worse.
 The command changes no default.
+
+## Precision and tags per mask
+
+One submission can hold exact and approximate frames. A mask entry of a moving `submission.json` may then carry
+`precision` (`exact` or `approximate`; on every mask when the frames differ, with `approximate` at the top level, on
+none when they agree) and `tags` (at most 30 strings of 1-64 characters). The relay checks neither, so `ingest`
+refuses any other value, also with `--force`. `ingest accept` copies them to the mask's manifest entry, left out when
+absent. `--precision` (the `precision:*` label) sets the sample's value and that of masks without their own; a mask's
+own value is kept, and one approximate mask makes the sample's value `approximate`. The sample's tags include the
+masks' tags.
+
+**Deciding per frame.** For a moving submission the reviewer may set each frame's precision and tags (labels cannot
+carry them). `Reviewer.decide` (and `POST /api/decide`) takes `frames: [{applies_to, precision, tags}]` for that; a
+mask it does not name keeps its own values, else the sample's. An unknown frame, a bad precision or a bad tag refuses
+the whole decision. Before any label the server writes every mask's values to `<corpus>/reports/decisions/<id>.json`
+(`{"frames": [...]}`), then labels `precision:approximate` if any frame is, else `precision:exact`, and the union of
+the tags. The drain passes that file as `ingest accept --mask-details <file>` and deletes it once the sample is
+accepted or rejected. The file is the final word: it replaces the submitted per-mask values, `--precision` and
+`--tags`, and the sample's tags become the union of the frames'. It must name every mask's frame, under the submitted
+names (they are matched before a user upload's are replaced), or nothing is moved. Accepting by labels on GitHub
+writes no file and works as above; a newer decision without `frames` removes an older one's file. The page itself
+chooses only for the whole sample.
+
+corpus-eval scores each frame by its mask's precision, else its sample's. A sample with both gives one row per
+precision on the `per-frame`, `band-guided` and `first-fit` paths: the sample's precision keeps the path, the other
+gets a suffix (`per-frame/exact`). The category is built from the plain path (`moving/per-frame/exact`), so both rows
+join the usual categories and overlay folders. Exact and approximate metrics have different keys, so they are never
+one row. corpus-tune counts such a sample once, at the frame-weighted mean of its two costs.
 
 ## The band-guided path
 
@@ -227,6 +256,92 @@ task, "Land horizon corpus additions: <ids>", adds it to the manifest, runs `upd
 gate wants the baseline made from exactly that manifest, so they land together). It is filed with `nightly.py`'s code
 and state, so the nightly run does not file a second one. If MASON is down, the entry stays where it is and the
 nightly run files the task later.
+
+### Reviewing from another program
+
+The same list and decisions as JSON, for GitHub uploads and for the owner's drafts (the Horizon Review app). Only the
+answer goes to standard output; everything else goes to standard error.
+
+```
+python3 horizon_corpus/review.py list --json
+python3 horizon_corpus/review.py decide --json < request.json
+```
+
+A **local** draft is a folder in `incoming/` with a plain name that is not 16 hex digits and whose `submission.json`
+says `"source": "owner-import-p0"`. Every other submission here is an upload (`"origin": "github"`).
+
+`list` prints `{"schema": 1, "github_error": null, "submissions": [...]}`, oldest first, and exits 1 only when the
+corpus cannot be read. When GitHub (or the Keychain token) fails, `github_error` says why, the list still comes and
+uploads cannot be decided. Each submission:
+
+| key | value |
+|---|---|
+| `id`, `origin`, `folder`, `created` | `origin` is `github` or `local`; `folder` is absolute |
+| `kind`, `sequence`, `width`, `height`, `bit_depth`, `format`, `frame_count` | from `sequence`; null when absent. `frame_count` is the whole sequence's |
+| `precision`, `tags`, `notes`, `import_problems` | the submitted values; `precision` is null when unreviewed |
+| `findings` | `{lines, duplicate_of, first_fit}`; each `first_fit` record also has `text` and `bad` (over the nightly's thresholds) |
+| `frames[]` | `{name, file, index, role}` |
+| `masks[]` | `{file, applies_to, picture, precision, tags}`: the values it would be accepted with (`precision` `""` when none); `picture` is a name in `review/`, or `""` |
+| `interaction[]` | `{frame, method, star_version, band, first_mask}`; `band` may be null |
+| `issue`, `issue_url`, `state` | null for a local draft |
+| `camera`, `owner_notes` | from the catalogue, below |
+| `can_decide`, `why_not` | false with the reason when `review/findings.json` is missing, an upload has no open issue or GitHub failed, the folder is already in the corpus, or `submission.json` is unreadable or unsafe |
+
+File paths are relative to `folder`. A submission with a path the drain would refuse, or a link leading out of the
+folder, is listed with `why_not` and empty `frames`, `masks` and `interaction`.
+
+`decide` reads `{"id", "decision": "accept"|"reject", "precision", "tags", "frames"}` (`frames` as in "Deciding per
+frame") and prints `{"ok", "message", "output"}`; it exits 1 when not `ok`. A submission that `list` gives
+`can_decide: false` is refused and nothing changes. An upload is decided as the page decides it. A local draft never
+touches GitHub: accept runs `ingest accept` against a scratch manifest and files the landing task as above, reject
+runs `ingest reject <id> --reason "rejected in review"`. Both hold the drain's lock, waiting up to 30 minutes for a
+pass that has it; so does the pass after an upload's decision (`drain.py --wait 1800`).
+
+### The corpus as JSON
+
+```
+python3 horizon_corpus/review.py corpus --json
+```
+
+prints `{"schema": 1, "manifest_error": null, "samples": [...]}`, oldest first: every folder in `corpus/stationary`
+and `corpus/moving`. It asks GitHub nothing and reads no token. The manifest is `origin/develop`'s as last fetched
+(it does not fetch); when it cannot be read, `manifest_error` says why and every sample is `in_manifest: false`.
+Each sample:
+
+| key | value |
+|---|---|
+| `id`, `folder`, `kind`, `created`, `source` | `folder` is absolute; `kind` is the folder it is in |
+| `width`, `height`, `bit_depth`, `format`, `frame_count` | from `sequence`; null when absent |
+| `precision`, `tags`, `scene_group` | the manifest's, else `submission.json`'s |
+| `split`, `in_manifest` | `split` is null when not in the manifest |
+| `notes` | the submitter's |
+| `frames[]`, `masks[]`, `interaction[]` | as `list` gives them (`picture` is `""`) |
+| `reduced_frames[]` | the files in `frames-reduced/`, relative to `folder` |
+| `camera`, `camera_source`, `owner_notes` | from the catalogue, below |
+| `error` | null, or why this sample could not be read (what is unreadable is null or empty) |
+
+### The catalogue: camera and notes
+
+`<corpus>/catalog/<id>.json`, one per submission or sample:
+
+```json
+{"schema": 1, "id": "0123456789abcdef", "camera": "Sony a7R IIIA", "camera_source": "name", "notes": ""}
+```
+
+`camera` is text or null; `camera_source` is `name`, `owner` or null. Its own folder, so accepting does not move it,
+and none of it goes into the public manifest. The camera is recorded nowhere else: it is read from the shoot name
+(`10_17_2026-a7riiia-1`), which accepting a user upload replaces, so the drain makes the record right after the
+download, and `list` and `corpus` make any that is missing. A record is made once and only `catalog-set` changes it.
+The known names are in `catalog.py` (`CAMERAS`); an unknown one gives null. Rejecting a submission deletes its record.
+
+```
+echo '{"id": "0123456789abcdef", "camera": "Sony a9", "notes": "tripod moved"}' \
+  | python3 horizon_corpus/review.py catalog-set --json
+```
+
+All three keys are required. `camera` is null or at most 100 characters, `notes` at most 4000, with no control
+characters except line breaks in `notes`. The id must be a folder in `incoming/` or `corpus/`. A camera that differs
+from the record's becomes the owner's. It prints `{"ok", "message", "output"}` and exits 1 when refused.
 
 ### The desktop notification
 

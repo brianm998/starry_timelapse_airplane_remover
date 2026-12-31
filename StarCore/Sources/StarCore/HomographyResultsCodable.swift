@@ -2,6 +2,19 @@ import Foundation
 import logging
 import StarCppBridge
 
+/// What a ground fit knows about the lens's focal length, in pixels.  Sky sets have none.
+public struct GroundFocal: Codable, Sendable, Equatable {
+    /// Calibrated from this frame's own correspondences; nil when its ground could not show it.
+    public let calibrated: Double?
+    /// The sequence's focal length this frame was refitted with, nil when it was not.
+    public let refit: Double?
+
+    public init(calibrated: Double? = nil, refit: Double? = nil) {
+        self.calibrated = calibrated
+        self.refit = refit
+    }
+}
+
 public struct HomographyResultsCodable: Codable, Sendable {
     public let frameIndex: Int
     public let neighborHomography: [AlignmentWarpInfoCodable]
@@ -12,25 +25,32 @@ public struct HomographyResultsCodable: Codable, Sendable {
     /// row an older version wrote.  Empty when the frame had no stored set to measure.
     public let measuredNeighborHomography: [AlignmentWarpInfoCodable]?
 
+    /// The ground fit's focal length, nil for the sky and in rows an older version wrote.
+    public let groundFocal: GroundFocal?
+
     /// The set the aligner measured, nil when it measured none.
     public var measured: HomographyResultsCodable? {
         guard let measuredNeighborHomography else { return self }
         if measuredNeighborHomography.isEmpty { return nil }
-        return HomographyResultsCodable(for: frameIndex, with: measuredNeighborHomography)
+        return HomographyResultsCodable(for: frameIndex, with: measuredNeighborHomography,
+                                        groundFocal: groundFocal)
     }
 
     public var total: Int { neighborHomography.count }
 
     public init(for frameIndex: Int,
                 with neighborHomography: [AlignmentWarpInfoCodable],
-                measured: [AlignmentWarpInfoCodable]? = nil)
+                measured: [AlignmentWarpInfoCodable]? = nil,
+                groundFocal: GroundFocal? = nil)
     {
         self.frameIndex = frameIndex
+        self.groundFocal = groundFocal
         self.measuredNeighborHomography = measured?.sorted { $0.frameIndex < $1.frameIndex }
         self.neighborHomography = neighborHomography.sorted { $0.frameIndex < $1.frameIndex }
     }
     
-    public init(from result: HomographyResult) {
+    public init(from result: HomographyResult, groundFocal: GroundFocal? = nil) {
+        self.groundFocal = groundFocal
         self.frameIndex = Int(result.frameIndex)
         self.measuredNeighborHomography = nil
         self.neighborHomography = result.warpInfo
@@ -92,6 +112,16 @@ public struct HomographyResultsCodable: Codable, Sendable {
         /// The members of `suspect` that failed on magnitude alone: they passed the slope
         /// and translation tests and only move further than `maxDivergence` allows.
         public let oversized: [AlignmentWarpInfoCodable]
+    }
+
+    /// What a pixel limit tuned on 6000x4000 frames is multiplied by on a frame of this
+    /// size: the ratio of the diagonals, so the limit stays the same angle on the sky.  Never
+    /// below 1 (small frames keep the tuned value), and 1 when the size is not known.  Only
+    /// for limits that measure motion or disagreement between fits, not star size or centroid
+    /// noise (docs/decisions/4403).  `ImageAligner.cpp`'s `alignmentFrameScale` is its twin.
+    public static func frameScale(imageWidth: Int, imageHeight: Int) -> Double {
+        guard imageWidth > 0, imageHeight > 0 else { return 1 }
+        return max(1, hypot(Double(imageWidth), Double(imageHeight)) / hypot(6000, 4000))
     }
 
     /// How far, in pixels per frame of distance, a warp may move before it is distrusted.
@@ -170,8 +200,9 @@ public struct HomographyResultsCodable: Codable, Sendable {
         }
         // 3 px: empirically larger than the typical residual on a well-aligned
         // frame (≤ ~1.5 px in our test sequences) but well below the multi-px
-        // RANSAC outlier signatures we want to catch.
-        let maxTranslationResidual: Double = 3.0
+        // RANSAC outlier signatures we want to catch.  Scaled up on frames above 24 MP.
+        let maxTranslationResidual: Double =
+          3.0 * Self.frameScale(imageWidth: imageWidth, imageHeight: imageHeight)
 
         // A sky that does not move between frames gives a median of (nearly) zero, and a
         // ±8% band around that is narrower than the noise of the fit: identity warps would

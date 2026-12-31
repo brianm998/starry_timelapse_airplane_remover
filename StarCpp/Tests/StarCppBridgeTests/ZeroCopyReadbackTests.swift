@@ -128,13 +128,15 @@ final class ZeroCopyReadbackTests: XCTestCase {
         XCTAssertTrue(files[0] == files[1], "AKAZE output differs between copy and zero-copy readback")
     }
 
-    /// Footprint must not climb build over build: every buffer comes back when its Mats die.
+    /// Metal allocations must not climb build over build: every buffer comes back when its Mats die.
     ///
-    /// A build allocates and frees hundreds of MB, and one sample against a baseline taken after one
-    /// build once read 251MB of growth, probably before the allocator and Metal had settled. So the
-    /// buffers are counted, and the footprint is compared between two later windows of builds: the
-    /// floor of the last four against the floor of the first four, eight builds apart, so a leak of
-    /// L bytes a build shows as about 8L.
+    /// The buffers are counted, and the Metal device's allocated bytes are compared between two
+    /// later windows of builds: the floor of the last four against the floor of the first four,
+    /// eight builds apart, so a leak of L bytes a build shows as about 8L.
+    ///
+    /// The process footprint is only printed. It moves by about 400MB in both directions with no
+    /// leak (one failing run, in MB: 965, 967, 519, 519, 519, 521, 907, ..., 915), so it cannot
+    /// carry a 48MB budget. A leaked `MTLBuffer` stays in `currentAllocatedSize`.
     ///
     /// No `autoreleasepool` around the builds: a pool nobody drains is how the leak shows
     /// (see `GPUBufferLifetimeTests`).
@@ -147,10 +149,12 @@ final class ZeroCopyReadbackTests: XCTestCase {
         for _ in 0..<4 { try build() }
 
         let before = GPUOps.readbackPoolCounts()
-        var samples: [UInt64] = []
+        var allocated: [Int] = []
+        var footprint: [UInt64] = []
         for _ in 0..<12 {
             try build()
-            samples.append(residentFootprint())
+            allocated.append(GPUOps.deviceAllocatedBytes())
+            footprint.append(residentFootprint())
         }
         let after = GPUOps.readbackPoolCounts()
 
@@ -159,12 +163,14 @@ final class ZeroCopyReadbackTests: XCTestCase {
         XCTAssertGreaterThan(taken, 0, "the builds read nothing back through the pool")
         XCTAssertEqual(givenBack, taken, "every readback buffer must be returned or dropped")
 
-        let early = samples.prefix(4).min()!, late = samples.suffix(4).min()!
-        let growth = late > early ? late - early : 0
-        let series = "footprint in MB after each build: \(samples.map { $0 / 1_048_576 })"
+        let series = "Metal allocated MB after each build: \(allocated.map { $0 / 1_048_576 }); "
+            + "footprint MB: \(footprint.map { $0 / 1_048_576 })"
         print(series)
-        XCTAssertLessThan(growth, UInt64(1536 * 1024) * 32,
-                          "8 builds grew the settled footprint by \(growth / 1_048_576)MB; \(series)")
+        XCTAssertGreaterThan(allocated.min()!, 0, "no allocated-bytes reading; \(series)")
+        let early = allocated.prefix(4).min()!, late = allocated.suffix(4).min()!
+        let growth = max(late - early, 0)
+        XCTAssertLessThan(growth, 1536 * 1024 * 32,
+                          "8 builds grew the settled Metal allocations by \(growth / 1_048_576)MB; \(series)")
     }
 
     private func residentFootprint() -> UInt64 {

@@ -27,11 +27,15 @@ on:
         type: string
         default: linux macos windows
 
+permissions:
+  contents: read
+
 jobs:
   linux:
     name: OpenCV (Linux)
     if: contains(inputs.platforms, 'linux')
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     # uploads (develop pushes only) use the workflow token; a caller job must still grant contents: write
     permissions:
       contents: write
@@ -123,6 +127,7 @@ jobs:
     name: OpenCV (macOS lookup)
     if: contains(inputs.platforms, 'macos')
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
     env:
@@ -172,6 +177,7 @@ jobs:
     needs: macos-lookup
     if: contains(inputs.platforms, 'macos') && needs.macos-lookup.outputs.hit != 'true'
     runs-on: macos-15
+    timeout-minutes: 120
     # uploads (develop pushes only) use the workflow token; a caller job must still grant contents: write
     permissions:
       contents: write
@@ -206,11 +212,11 @@ jobs:
           fi
 
       # tier 3: build it
-      - name: Select latest Xcode
+      - name: Select Xcode
         if: steps.cache.outputs.cache-hit != 'true' && steps.release.outputs.hit != 'true'
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.3'
 
       # OpenCV's CMake picks Eigen up when it finds it, so the build sees what the consumers' builds saw.
       - name: Install Eigen3 via Homebrew
@@ -265,6 +271,7 @@ jobs:
     name: OpenCV (Windows, MSVC 14.40)
     if: contains(inputs.platforms, 'windows')
     runs-on: windows-2022
+    timeout-minutes: 150
     # uploads (develop pushes only) use the workflow token; a caller job must still grant contents: write
     permissions:
       contents: write

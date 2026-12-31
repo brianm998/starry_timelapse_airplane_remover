@@ -7,6 +7,7 @@ import Darwin
 import Glibc
 #elseif os(Windows)
 import ucrt
+import WinSDK
 #endif
 
 /*
@@ -69,6 +70,7 @@ public enum StarShutdown {
     #if !os(Windows)
     static let handledSignals: [Int32] = [SIGINT, SIGTERM, SIGHUP]
     #else
+    // no POSIX signals: the console's Ctrl-C and close events are handled instead, and reported as SIGINT
     static let handledSignals: [Int32] = []
     #endif
 
@@ -76,6 +78,8 @@ public enum StarShutdown {
         let lock = NSLock()
         #if !os(Windows)
         var sources: [DispatchSourceSignal] = []
+        #else
+        var consoleHandlerInstalled = false
         #endif
         var shuttingDown = false
         var hook: (@Sendable () async -> Void)?
@@ -103,12 +107,8 @@ public enum StarShutdown {
     /// Returns once every signal source is registered (waiting at most `registrationLimit`), so that a signal sent from
     /// then on is handled.  `activate()` alone does not say so: on Linux libdispatch registers later, on its own thread.
     ///
-    /// A no-op on Windows, which has no POSIX signals and would need `SetConsoleCtrlHandler`
-    /// instead. The consequence there is worth knowing: Ctrl-C still kills the process
-    /// outright, so it leaves a run marker behind, and since `RunMarkerStore.processIsAlive`
-    /// cannot check liveness on Windows either, that marker is eventually reported as an
-    /// unexpected stop once its heartbeat goes stale. Accurate, if noisier than it needs to
-    /// be — the run really did stop without finishing.
+    /// On Windows this is a console control handler: Ctrl-C, Ctrl-Break, a closed console window, log off and shutdown.
+    /// `TerminateProcess` (what `Process.terminate` and Task Manager do) cannot be caught.
     public static func install(clientName: String = "star",
                                quiet: Bool = false,
                                onShutdown: (@Sendable () async -> Void)? = nil)
@@ -152,8 +152,38 @@ public enum StarShutdown {
         } else {
             Log.w("shutdown handlers for \(installed) are not registered after \(Int(registrationLimit))s")
         }
+        #else
+        state.lock.lock()
+        defer { state.lock.unlock() }
+
+        state.clientName = clientName
+        state.quiet = quiet
+        state.hook = onShutdown
+
+        guard !state.consoleHandlerInstalled else { return }
+        let handler: PHANDLER_ROUTINE = { event in StarShutdown.consoleEvent(event) }
+        state.consoleHandlerInstalled = SetConsoleCtrlHandler(handler, true)
+        if state.consoleHandlerInstalled {
+            Log.i("console control handler installed")
+        } else {
+            Log.w("could not install the console control handler")
+        }
         #endif
     }
+
+    #if os(Windows)
+    /// Runs on a thread Windows makes for the event.
+    private static func consoleEvent(_ event: DWORD) -> WindowsBool {
+        if event == DWORD(CTRL_C_EVENT) || event == DWORD(CTRL_BREAK_EVENT) {
+            received(Int32(SIGINT), grace: gracePeriod)
+            return true
+        }
+        // Close, log off, shutdown: Windows ends the process when this returns, or after about 5s whatever it does. So
+        // never return, and give up in time to still clear the marker.
+        received(Int32(SIGINT), grace: 3)
+        while true { Sleep(1000) }
+    }
+    #endif
 
     /// Ends the process after an orderly stop, running no exit handlers and no static destructors.
     ///
@@ -201,7 +231,7 @@ public enum StarShutdown {
         default:      return "signal \(signo)"
         }
         #else
-        return "signal \(signo)"
+        return signo == Int32(SIGINT) ? "Ctrl-C" : "signal \(signo)"
         #endif
     }
 
@@ -212,13 +242,7 @@ public enum StarShutdown {
         writeToStderr(message)
     }
 
-    // Everything below is gated for Windows, which installs no sources above and so can never
-    // reach it. Not merely dead code there — it would not compile: the exits below come from
-    // Darwin or Glibc, and on Windows neither is imported, so the symbols do not resolve.
-    // (The Linux job compiles this happily via Glibc, which is why only Windows caught it.)
-    #if !os(Windows)
-
-    private static func received(_ signo: Int32) {
+    private static func received(_ signo: Int32, grace: TimeInterval = gracePeriod) {
         state.lock.lock()
         let alreadyStopping = state.shuttingDown
         state.shuttingDown = true
@@ -250,7 +274,7 @@ public enum StarShutdown {
 
         // The backstop, armed before any of the work below is attempted.
         DispatchQueue.global(qos: .userInitiated)
-          .asyncAfter(deadline: .now() + gracePeriod) {
+          .asyncAfter(deadline: .now() + grace) {
             tell("\(clientName): shutdown took too long, exiting.\n")
             // Same reasoning as the second-interrupt path: the orderly clear never got to
             // run, but this was still an interruption and not a crash.
@@ -297,6 +321,4 @@ public enum StarShutdown {
 
         quickExit(128 + signo)
     }
-
-    #endif   // !os(Windows)
 }

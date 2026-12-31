@@ -22,7 +22,7 @@ final class BulkOutlierDecisionSaveTests: XCTestCase {
     }
 
     /// Ten 32 x 32 frames; frames 2 and 7 each have one stored, undecided group at (4,4)-(7,7).
-    private func session() async throws -> (SessionManager, [FrameAirplaneRemover]) {
+    private func session(grouped: Set<Int>? = nil) async throws -> (SessionManager, [FrameAirplaneRemover]) {
         let dir = scratch.appendingPathComponent("seq")
         let side = 32
         let samples = side * side * 3
@@ -53,7 +53,7 @@ final class BulkOutlierDecisionSaveTests: XCTestCase {
                               imageSequence: sequence, imageInfo: info)
         try await session.buildFrameGraph()
 
-        for i in grouped {
+        for i in grouped ?? self.grouped {
             var pixelSet: Set<SortablePixel> = []
             for y in 4..<8 { for x in 4..<8 { pixelSet.insert(SortablePixel(x: x, y: y, value: .sixteenBit(1000))) } }
             let saved = OutlierGroups(frameIndex: i, config: finalConfig)
@@ -142,6 +142,57 @@ final class BulkOutlierDecisionSaveTests: XCTestCase {
         let second = try await queued(frames, expecting: 0)
         XCTAssertEqual(second, [], "the same decision again changes nothing")
         await unqueue(frames)
+    }
+
+    private func assertTwoChangedAndOneError(_ request: Request) async throws {
+        let (sessions, _) = try await session(grouped: [1, 2])
+        // of frames 1 to 3, the third has a saved file that stops in the second pixel of its one group
+        let opened = await sessions.get(id: "s")
+        let config = try await XCTUnwrap(opened).config()
+        let outliersDir = "\(config.outlierOutputDirname)/3"
+        try FileManager.default.createDirectory(atPath: outliersDir, withIntermediateDirectories: true)
+        let words: [UInt16] = [1, 1, 4, 5, 5, 1000, 6]
+        try words.withUnsafeBufferPointer { Data(buffer: $0) }
+          .write(to: URL(fileURLWithPath: "\(outliersDir)/\(BlobBinarySaver.outlierBinaryFilename)"))
+
+        let transport = StdioTransport()
+        switch request {
+        case .area, .areaOverlapping:
+            var req = Star_V1_SetOutlierDecisionsInAreaRequest()
+            req.sessionID = "s"
+            req.shouldRemove = true
+            req.overlapping = request == .areaOverlapping
+            req.startIndex = 1
+            req.endIndex = 3
+            req.endLocation.x = 20
+            req.endLocation.y = 20
+            await OutlierHandlers.setDecisionsInArea(id: 1, payload: try req.serializedData(),
+                                                     transport: transport, sessions: sessions)
+        case .overlapping:
+            var req = Star_V1_SetOutlierDecisionsOverlappingRequest()
+            req.sessionID = "s"
+            req.shouldRemove = true
+            req.referenceFrame = 2
+            req.referenceGroupID = 1
+            req.startIndex = 1
+            req.endIndex = 3
+            await OutlierHandlers.setDecisionsOverlapping(id: 1, payload: try req.serializedData(),
+                                                          transport: transport, sessions: sessions)
+        }
+        let reply = await transport.firstQueuedEnvelope()
+        XCTAssertNotEqual(reply?.kind, .error, reply?.error ?? "")
+        let answer = try Star_V1_MultiFrameDecisionsResponse(serializedBytes: try XCTUnwrap(reply).payload)
+        XCTAssertEqual(answer.frames.map(\.frameIndex), [1, 2], "the frames that could be read")
+        XCTAssertEqual(answer.errors.map(\.frameIndex), [3])
+        XCTAssertFalse(answer.errors.first?.message.isEmpty ?? true)
+    }
+
+    func testAnUnreadableFrameIsReportedBesideTheOthersInAnAreaDecision() async throws {
+        try await assertTwoChangedAndOneError(.area)
+    }
+
+    func testAnUnreadableFrameIsReportedBesideTheOthersInAnOverlappingDecision() async throws {
+        try await assertTwoChangedAndOneError(.overlapping)
     }
 
     func testAnAreaDecisionQueuesOnlyTheFramesItChanged() async throws {

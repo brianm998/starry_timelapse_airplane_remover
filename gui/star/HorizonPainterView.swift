@@ -503,6 +503,9 @@ struct HorizonPainterToolbarView: View {
     @State private var tunedParams           = HorizonTunedParameters()
     @State private var applyToNearbyFrames   = true
 
+    /// The startup painter asks for one horizon per chosen frame and applies nothing to neighbours, so it has no such switch.
+    static func showsApplyToNearbyFrames(mode: HorizonPainterMode) -> Bool { mode == .normal }
+
     var body: some View {
         bottomToolbar
             .task { await loadTunedParams() }
@@ -584,6 +587,8 @@ struct HorizonPainterToolbarView: View {
 
         Spacer()
 
+        failureLabel
+
         undoRedoButtons
 
         Button {
@@ -654,12 +659,14 @@ struct HorizonPainterToolbarView: View {
 
         maxDownwardExtensionControl
 
-        Divider().frame(height: 24)
+        if Self.showsApplyToNearbyFrames(mode: viewModel.horizonPainterMode) {
+            Divider().frame(height: 24)
 
-        Toggle(localized("ui.apply_to_nearby_frames"), isOn: $applyToNearbyFrames)
-            .toggleStyle(.switch)
-            .font(.caption)
-            .help(localized("ui.when_on_saving_this_reference_will_trigger"))
+            Toggle(localized("ui.apply_to_nearby_frames"), isOn: $applyToNearbyFrames)
+                .toggleStyle(.switch)
+                .font(.caption)
+                .help(localized("ui.when_on_saving_this_reference_will_trigger"))
+        }
 
         Spacer()
 
@@ -673,13 +680,7 @@ struct HorizonPainterToolbarView: View {
             .transition(.opacity)
         }
 
-        if let err = saveError ?? paintState.detectionError {
-            Text(err)
-                .foregroundColor(.red)
-                .font(.caption)
-                .lineLimit(1)
-                .help(err)
-        }
+        failureLabel
 
         Button {
             Task { await saveHorizonReference() }
@@ -710,6 +711,18 @@ struct HorizonPainterToolbarView: View {
 
         Button(localized("ui.cancel")) { handleCancel() }
         .help(localized("ui.discard_and_close_esc"))
+    }
+
+    /// Why the last detection, refinement or save failed, in whichever toolbar is up (a failed first fit goes back to band selection).
+    @ViewBuilder
+    private var failureLabel: some View {
+        if let err = saveError ?? paintState.detectionError {
+            Text(err)
+                .foregroundColor(.red)
+                .font(.caption)
+                .lineLimit(1)
+                .help(err)
+        }
     }
 
     // MARK: - Paint / Erase buttons
@@ -1004,16 +1017,12 @@ struct HorizonPainterToolbarView: View {
                 if hasMoreFrames {
                     // Moving sequence: more horizons to paint — advance to next frame.
                     // Refresh the overlay for the frame we just painted before moving on.
-                    viewModel.currentFrameView.existingImages.insert(.userHorizon)
-                    viewModel.currentFrameView.refreshHorizonOverlay()
-                    viewModel.currentFrameView.refreshFrameHorizonOverlay()
+                    viewModel.noteHorizonReferenceSaved(viewModel.currentFrameView)
                     savedAlready = false  // reset so the next frame's save is treated as new
                     viewModel.advanceToNextStartupHorizonFrame()
                 } else {
                     // Static single frame OR final frame of moving sequence: all done.
-                    viewModel.currentFrameView.existingImages.insert(.userHorizon)
-                    viewModel.currentFrameView.refreshHorizonOverlay()
-                    viewModel.currentFrameView.refreshFrameHorizonOverlay()
+                    viewModel.noteHorizonReferenceSaved(viewModel.currentFrameView)
                     viewModel.offerHorizonSubmission(savedFrameIndex: frame.frameIndex)
                     viewModel.continueToRemovalFromHorizonPainter()
                 }
@@ -1022,9 +1031,7 @@ struct HorizonPainterToolbarView: View {
                 // in the filmstrip thumbnail and the frame edit view.
                 // Also mark userHorizon as existing so the left-panel "Show:"
                 // picker reveals it without requiring a full reload.
-                viewModel.currentFrameView.existingImages.insert(.userHorizon)
-                viewModel.currentFrameView.refreshHorizonOverlay()
-                viewModel.currentFrameView.refreshFrameHorizonOverlay()
+                viewModel.noteHorizonReferenceSaved(viewModel.currentFrameView)
                 viewModel.offerHorizonSubmission(savedFrameIndex: frame.frameIndex)
                 if applyToNearbyFrames {
                     // Marks the neighbours and asks whether to re-run the refinement now

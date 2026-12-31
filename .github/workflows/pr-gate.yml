@@ -32,6 +32,9 @@ concurrency:
   # replaces an older one that has not started yet.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 jobs:
   # ─── does the change touch the program at all? The one place that decides ─────────
   # The list mirrors paths-ignore in cli.yml (glob syntax there, `case` syntax here: `*` crosses `/`).
@@ -85,6 +88,7 @@ jobs:
   changes:
     name: changed paths
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       actions: read # earlier runs, their jobs and the cache list
       contents: read
@@ -154,6 +158,7 @@ jobs:
   static:
     name: static checks
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -251,8 +256,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # `os` names the job, which stays as it was; `image` is the runner it runs on.
         os: [ubuntu-24.04, windows-latest]
-    runs-on: ${{ matrix.os }}
+        include:
+          - { os: ubuntu-24.04, image: ubuntu-24.04 }
+          - { os: windows-latest, image: windows-2025 }
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -315,6 +325,7 @@ jobs:
     needs: [changes, opencv-linux, ffmpeg-linux]
     if: needs.changes.outputs.program == 'true' && needs.changes.outputs.linux_proven != 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -498,13 +509,14 @@ jobs:
       && needs.ffmpeg-macos.result == 'success'
       && contains(fromJSON('["success","skipped"]'), needs.linux.result) }}
     runs-on: macos-15
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - name: Select latest Xcode
+      - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.3'
 
       - name: Install Eigen3 via Homebrew
         run: brew install eigen

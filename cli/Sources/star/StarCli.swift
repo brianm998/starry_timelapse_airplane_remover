@@ -407,6 +407,10 @@ struct StarCli: AsyncParsableCommand {
         {
             throw ValidationError(localized("error.output_folder_is_input", output))
         }
+        // A saved config keeps its own output paths (see `ConfigOverrides`), so `-o` would do nothing.
+        if outputPath != nil, imageSequenceDirname?.hasSuffix("config.json") == true {
+            throw ValidationError(localized("cli.errors.output_path_with_config_file"))
+        }
         if videoPath != nil, !renderVideo {
             throw ValidationError(localized("cli.errors.video_path_needs_render_video"))
         }
@@ -452,6 +456,10 @@ struct StarCli: AsyncParsableCommand {
         // However this ends (a finished run, one cut short by --last-frame, a failure), no ffmpeg outlives it: a video still
         // being extracted in the background would otherwise go on decoding to disk with nobody to collect the frames.
         defer { FFmpegProcesses.terminateAllNow() }
+
+        // The sequence is ours until the run is over; the system lets go of it if the process dies first.
+        var claims: [SequenceClaim] = []
+        defer { claims.forEach { $0.release() } }
 
         var configManager: ConfigManager = await ConfigManager()
 
@@ -554,6 +562,9 @@ struct StarCli: AsyncParsableCommand {
                 let probe = VideoProbe.probe(videoAt: inputImageSequenceDirname)
                 let inBackground = extractInBackground ?? (probe?.extractInBackgroundByDefault ?? false)
                 let lastReported = DecileTracker()
+                // before the first frame is written
+                claims.append(try claimSequence(folder: SequenceOwnership.workingFolder(
+                               forVideoAt: inputImageSequenceDirname, outputPath: outputPath)))
                 // Before a frame is written. A warning, not a refusal, like the run's own check.
                 if let warning = videoExtractionDiskWarning(
                      probe: probe,
@@ -613,6 +624,7 @@ struct StarCli: AsyncParsableCommand {
                 {
                     throw RunFailure(refusal)
                 }
+                claims.append(try claimSequence(folder: config.tempOutputPath))
                 // update() saves, as it always has here, so an override is written
                 // back into the config file and a later resume without the flag
                 // keeps it
@@ -671,6 +683,8 @@ struct StarCli: AsyncParsableCommand {
                         throw RunFailure(refusal)
                     }
                 }
+
+                claims.append(try claimSequence(folder: config.tempOutputPath))
 
                 // ConfigManager holds a copy of this struct, so all mutations
                 // to config must happen before it is constructed here
@@ -815,6 +829,8 @@ struct StarCli: AsyncParsableCommand {
             var frameErrors: [String] = []
             // The last line of a successful run, printed once everything else is out.
             var successMessage: String?
+            // Printed just above it, for a run `--last-frame` cut short.
+            var keptFilesNote: String?
 
             do {
                 
@@ -907,18 +923,24 @@ struct StarCli: AsyncParsableCommand {
                 if let extractingSource { try await AudioSidecar.waitForPending(in: extractingSource.outputFolder) }
                 await leaveTheExitToShutdown()
 
+                let coveredLastFrame = runCoversLastFrame(lastFrameIndex: lastFrameIndex,
+                                                          frameCount: await processor.frameCount)
                 let removedFrames = await cleanUpAfterRun(
                   config: config,
                   configPath: config.jsonPath(named: await configManager.jsonFilename()),
                   keepTempFiles: self.keepTempFiles,
                   frameErrors: frameErrors,
                   rendered: rendered,
+                  coveredLastFrame: coveredLastFrame,
                   frameSource: processor.imageSequence.source)
 
                 if frameErrors.isEmpty, thrownFailure == nil {
                     successMessage = runSuccessMessage(outputFolder: config.outputSequenceDirname,
                                                        removedFrames: removedFrames,
                                                        videoPath: rendered?.videoPath)
+                    if !coveredLastFrame, !keepTempFiles {
+                        keptFilesNote = localized("cli.working_files_kept_partial_run")
+                    }
                 }
 
             } catch {
@@ -954,6 +976,9 @@ struct StarCli: AsyncParsableCommand {
             await TaskWaiter.shared.finish()
             // Awaited and drawn here: left to a task of its own it was usually lost to the exit.
             if let successMessage, let updatable = callbacks.updatable {
+                if let keptFilesNote {
+                    await updatable.log(name: "kept", message: keptFilesNote, value: .greatestFiniteMagnitude / 2)
+                }
                 await updatable.finish(name: "star", message: successMessage)
             } else {
                 // a failed run: rows still waiting for their turn to be drawn would be lost to the exit
@@ -962,6 +987,7 @@ struct StarCli: AsyncParsableCommand {
             await logging.gremlin.finishLogging() // XXX broken on swift6 :(
             // with console logging there is no updatable log, and the queued lines are now out
             if let successMessage, callbacks.updatable == nil {
+                if let keptFilesNote { print(keptFilesNote) }
                 print(successMessage)
             }
 
@@ -1002,20 +1028,13 @@ func configForSequence(
     )
     let jsonPath = config.jsonPath(named: "config.json")
     var reopenedFrom: String?
-    var savedVideo: String?
     if let saved = Config.loadExisting(atJsonPath: jsonPath) {
         config = Config.reopened(saved: saved, location: config)
         reopenedFrom = jsonPath
-        savedVideo = saved.sourceVideoPath
     }
     configOverrides.apply(to: &config)
     if let videoInfo {
-        if let savedVideo, let source = videoInfo.sourcePath, isSameFileSystemItem(savedVideo, source) {
-            // the same video again: the saved render settings may have been chosen, only its sound is a fact of the file
-            config.set(audioFrom: videoInfo)
-        } else {
-            config.set(videoInfo: videoInfo)
-        }
+        config.set(reopenedVideoInfo: videoInfo)
     }
     return (config, reopenedFrom)
 }
@@ -1135,6 +1154,15 @@ struct RunFailure: LocalizedError, CustomStringConvertible {
     let description: String
     init(_ description: String) { self.description = description }
     var errorDescription: String? { description }
+}
+
+/// Takes the sequence whose temp folder is `folder`, or ends the run (exit 1) naming who has it.
+func claimSequence(folder: String) throws -> SequenceClaim {
+    do {
+        return try SequenceOwnership.claim(folder: folder, client: .cli)
+    } catch let refusal as SequenceInUse {
+        throw RunFailure("\(refusal)\n" + localized("error.sequence_in_use_cli_advice"))
+    }
 }
 
 /// The name and parent folder of the sequence a saved config belongs to.  A config whose `imageSequenceDirname` is a
@@ -1294,9 +1322,16 @@ private func registerTracking(
     }
 }
 
+/// Whether a run given `--last-frame` went as far as the last of `frameCount` frames.
+func runCoversLastFrame(lastFrameIndex: Int?, frameCount: Int) -> Bool {
+    guard let lastFrameIndex else { return true }
+    return lastFrameIndex >= frameCount - 1
+}
+
 /// What the cli deletes once a run is over (see `RunCleanup`).
 ///
-/// Nothing for a video that left frames out, which the run is not done with.  Nothing for `--keep-temp-files`, or for a run with frame errors: the temp dir is what `star <temp>/config.json` resumes
+/// Nothing for a run that stopped short of the last frame, or a video that left frames out: the run is not done with the
+/// sequence.  Nothing for `--keep-temp-files`, or for a run with frame errors: the temp dir is what `star <temp>/config.json` resumes
 /// from, and removing it after a partial failure destroys the one thing that would let the user finish the frames that did not
 /// make it.  Otherwise the temp working files, keeping the saved config; and for a video that was rendered back to a video, the
 /// output frames and the extracted frames too.
@@ -1309,11 +1344,17 @@ func cleanUpAfterRun(
   keepTempFiles: Bool,
   frameErrors: [String],
   rendered: RunCleanup.Rendered?,
+  coveredLastFrame: Bool,
   frameSource: FrameSource? = nil
 ) async -> Bool {
-    guard !keepTempFiles, frameErrors.isEmpty, (rendered?.missingFrames ?? 0) == 0 else { return false }
+    guard coveredLastFrame, !keepTempFiles, frameErrors.isEmpty, (rendered?.missingFrames ?? 0) == 0 else { return false }
+    // somebody opened it anyway: what they are working with stays
+    if SequenceOwnership.otherOwner(folder: config.tempOutputPath) != nil {
+        writeToStderr(localized("ui.cleanup_sequence_in_use") + "\n")
+        return false
+    }
     let removesFrames = RunCleanup.removesFrames(config, rendered: rendered)
-    // `--last-frame` can finish a run while the video is still coming out: nothing may write into the folder being emptied.
+    // A run can finish while the video is still coming out: nothing may write into the folder being emptied.
     if removesFrames, let extracting = frameSource as? VideoFrameSource, !extracting.progress.isComplete {
         await extracting.stopAndWaitForTheWriters()
     }

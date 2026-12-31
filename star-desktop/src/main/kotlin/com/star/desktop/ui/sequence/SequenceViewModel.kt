@@ -416,7 +416,7 @@ class SequenceViewModel(
      * keeps showing that frame when the user moves on); or, with [groupIds] null, every group of the frame being looked at that
      * is a thing of its own on screen.
      */
-    data class InfoRows(val frameIndex: Int, val groupIds: List<Int>?)
+    data class InfoRows(val frameIndex: Int, val groupIds: List<Int>?, val trashed: List<com.star.proto.OutlierGroup> = emptyList())
 
     private val _infoRows = MutableStateFlow<InfoRows?>(null)
     val infoRows: StateFlow<InfoRows?> = _infoRows.asStateFlow()
@@ -575,6 +575,12 @@ class SequenceViewModel(
             frameVMs[info.frameIndex]?.applyInfo(info)
             frameDataChanged(info.frameIndex)
         }
+    }
+
+    /** A decision over a range: apply the frames the daemon changed, then say what the first failing one said. */
+    private fun decisionsApplied(answer: com.star.proto.MultiFrameDecisionsResponse) {
+        framesChanged(answer.framesList)
+        answer.errorsList.firstOrNull()?.let { onError(localized("ui.error_processing_frame", it.frameIndex, it.message)) }
     }
 
     // ---- actions ----
@@ -883,15 +889,24 @@ class SequenceViewModel(
      * Show [groupIds] of the current frame in the outlier window. [select] also selects them, and only them, on the frame (an Information
      * click: macOS "turns off other highlights"); a box leaves the selection to the rows the user picks.
      */
-    fun showInfoFor(groupIds: List<Int>, select: Boolean = false) {
-        val frame = _currentIndex.value
+    fun showInfoFor(groupIds: List<Int>, select: Boolean = false, frame: Int = _currentIndex.value, trashed: List<com.star.proto.OutlierGroup> = emptyList()) {
         if (select) {
             frameVMs.values.forEach { if (it.frameIndex != frame) it.selectGroups(emptySet()) }
             frameVMFor(frame).selectGroups(groupIds.toSet())
         }
-        _infoRows.value = InfoRows(frame, groupIds)
+        _infoRows.value = InfoRows(frame, groupIds, trashed)
         releaseOffScreen() // the frame listed before may be far behind
         openOutlierWindow()
+    }
+
+    /** An Information box: lists the groups wholly inside it, the trashed ones too while the trash is showing (as the gui does). */
+    fun showInfoInBox(frameVM: FrameViewModel, startX: Float, startY: Float, endX: Float, endY: Float, includingTrash: Boolean) {
+        val inBox = frameVM.groupsInBox(startX, startY, endX, endY).map { it.id }
+        if (!includingTrash) return showInfoFor(inBox, frame = frameVM.frameIndex)
+        scope.launch {
+            val trashed = frameVM.trashInBox(startX, startY, endX, endY)
+            showInfoFor((inBox + trashed.map { it.id }).distinct(), frame = frameVM.frameIndex, trashed = trashed)
+        }
     }
 
     /**
@@ -1033,6 +1048,7 @@ class SequenceViewModel(
 
     /** Run the decision tree over the current frame's outliers, then render it (macOS "Decision Tree All", `d`; "DT Auto Only"). */
     fun applyDecisionTreeToCurrentFrame(autoOnly: Boolean = false) {
+        if (isProcessing.value) return // the menu items, and with them the `d` key, are off during a run
         if (!available(com.star.desktop.domain.WorkingFilesFeature.DECISION_TREE)) return
         if (!currentFrameUsesOutliers()) return
         currentFrameVM().applyDecisionTree(
@@ -1106,6 +1122,14 @@ class SequenceViewModel(
     data class MultiChoiceTarget(val frameIndex: Int, val groupId: Int, val currentlyRemoves: Boolean)
     data class RectSelection(val startX: Float, val startY: Float, val endX: Float, val endY: Float)
 
+    // Mirrors of dialogs that are `remember` state of the right panel, so `AppViewModel.dialogUp` can count them.
+    private val _toolHelpShowing = MutableStateFlow(false)
+    val toolHelpShowing: StateFlow<Boolean> = _toolHelpShowing.asStateFlow()
+    fun setToolHelpShowing(showing: Boolean) { _toolHelpShowing.value = showing }
+    private val _changeModeShowing = MutableStateFlow(false)
+    val changeModeShowing: StateFlow<Boolean> = _changeModeShowing.asStateFlow()
+    fun setChangeModeShowing(showing: Boolean) { _changeModeShowing.value = showing }
+
     private val _multiChoice = MutableStateFlow<MultiChoiceTarget?>(null)
     val multiChoice: StateFlow<MultiChoiceTarget?> = _multiChoice.asStateFlow()
     private val _multiSelect = MutableStateFlow<RectSelection?>(null)
@@ -1122,7 +1146,7 @@ class SequenceViewModel(
         val t = _multiChoice.value ?: return@launch
         val (s, e) = range.indices(_currentIndex.value, frameCount, n)
         runCatching { outliers.setDecisionsOverlapping(sessionId, s, e, shouldRemove, t.frameIndex, t.groupId) }
-            .onSuccess { framesChanged(it.framesList) }
+            .onSuccess { decisionsApplied(it) }
             .onFailure { reportFailure(it) }
         dismissMultiSheets()
     }
@@ -1132,7 +1156,7 @@ class SequenceViewModel(
         val sel = _multiSelect.value ?: return@launch
         val (s, e) = range.indices(_currentIndex.value, frameCount, n)
         runCatching { outliers.setDecisionsInArea(sessionId, s, e, shouldRemove, sel.startX, sel.startY, sel.endX, sel.endY, overlapping, includingTrash) }
-            .onSuccess { framesChanged(it.framesList) }
+            .onSuccess { decisionsApplied(it) }
             .onFailure { reportFailure(it) }
         dismissMultiSheets()
     }

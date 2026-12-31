@@ -554,12 +554,8 @@ final class RunMarkerTests: XCTestCase {
 
     // MARK: - Liveness
 
-    func testAPidAboveTheSystemMaximumIsNotAlive() throws {
-        #if os(Windows)
-        throw XCTSkip("Windows has no liveness check; staleness covers it")
-        #else
+    func testAPidAboveTheSystemMaximumIsNotAlive() {
         XCTAssertFalse(RunMarkerStore.processIsAlive(pid: deadPid))
-        #endif
     }
 
     func testOurOwnPidIsAlive() {
@@ -570,13 +566,9 @@ final class RunMarkerTests: XCTestCase {
     /// Pid 0 and negatives are not processes, and `kill(0, 0)` means "the whole process
     /// group" — passing it through would report the group as alive and suppress a real crash
     /// report.
-    func testPidZeroIsNotTreatedAsAlive() throws {
-        #if os(Windows)
-        throw XCTSkip("Windows has no liveness check; staleness covers it")
-        #else
+    func testPidZeroIsNotTreatedAsAlive() {
         XCTAssertFalse(RunMarkerStore.processIsAlive(pid: 0))
         XCTAssertFalse(RunMarkerStore.processIsAlive(pid: -1))
-        #endif
     }
 
     // MARK: - Round trip

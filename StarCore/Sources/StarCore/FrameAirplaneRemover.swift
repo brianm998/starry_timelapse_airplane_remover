@@ -749,7 +749,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         if includingEarth { types.append(.earthAligned) }
         guard types.contains(where: {
             imageAccessor.imageExists(frameIndex: frameIndex, ofType: $0, atSize: .original)
-        }) else { return false }
+        }) || AlignedReferenceStore.exists(frameIndex: frameIndex, config: imageAccessor.config)
+        else { return false }
         imageAccessor.deleteImages(frameIndex: frameIndex,
                                    ofTypes: types,
                                    atSizes: [.original, .preview])
@@ -1049,18 +1050,27 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
 
         var horizonMask: HorizonMask? = nil
         var earthAlignedImage: PixelatedImage? = nil
+
+        // the replacement layer itself, saved when the frame was subtracted
+        let reference = try await savedOrRebuiltAlignedReference()
         
-        if config.horizonDetectionEnabled {
+        if reference == nil, config.horizonDetectionEnabled {
             // only load these if we really need them
             var horizonMaskImage: PixelatedImage? = nil
-            let result = try await alignmentProcessor.loadOrCreateEarthAlignedImage()
-            if let mat = result.warpedFrame {
-                earthAlignedImage = mat.ensure16Bits().flatMap { PixelatedImage(mat: $0) }
+            if config.usesEarthLayer {
+                let result = try await alignmentProcessor.loadOrCreateEarthAlignedImage()
+                if let mat = result.warpedFrame {
+                    earthAlignedImage = mat.ensure16Bits().flatMap { PixelatedImage(mat: $0) }
+                }
+                if let mat = result.warpedHorizon {
+                    horizonMaskImage = PixelatedImage(mat: mat)
+                }
+            } else {
+                // the frame's own ground
+                earthAlignedImage = image
+                horizonMaskImage = try await horizonProcessor.loadOrCreateFinalHorizonMask()?.image
             }
-            if let mat = result.warpedHorizon {
-                horizonMaskImage = PixelatedImage(mat: mat)
-            }
-              
+
             if let horizonMaskImage {
                 horizonMask = HorizonMask(horizonMaskImage)
             } else {
@@ -1069,13 +1079,12 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
             }
         }
 
-        let alignmentResult = try await alignmentProcessor.loadOrCreateStarAlignedImage()
-        
-        let starAlignedImage = alignmentResult.warpedFrame
-
-        var skyAlignedImage: PixelatedImage? = nil
-        if let starAlignedImage {
-            skyAlignedImage = starAlignedImage.ensure16Bits().flatMap { PixelatedImage(mat: $0) }
+        var skyAlignedImage: PixelatedImage? = reference
+        if reference == nil {
+            let alignmentResult = try await alignmentProcessor.loadOrCreateStarAlignedImage()
+            if let starAlignedImage = alignmentResult.warpedFrame {
+                skyAlignedImage = starAlignedImage.ensure16Bits().flatMap { PixelatedImage(mat: $0) }
+            }
         }
 
         guard let skyAlignedImage else {
@@ -1421,6 +1430,10 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     public func getNeighborEarthHomography() async -> HomographyResultsCodable? {
         await alignmentProcessor.getNeighborEarthHomography()
     }
+    func getStarFit() async -> StarFitGrid? {
+        await alignmentProcessor.starFit
+    }
+
     func clearDetectionFailures() async {
         await alignmentProcessor.clearDetectionFailures()
     }
@@ -1431,6 +1444,9 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
 
     internal func loadOrCreateHomography(of type: FrameViewMode) async throws -> HomographyResultsCodable? {
         try await alignmentProcessor.loadOrCreateHomography(of: type)
+    }
+    func refitEarthHomography(groundFocalLength: Double) async {
+        await alignmentProcessor.refitEarthHomography(groundFocalLength: groundFocalLength)
     }
     public func loadOrCreateEarthFeatures() async throws -> OCVFeatureSet? {
         try await alignmentProcessor.loadOrCreateEarthFeatures()
@@ -1586,10 +1602,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         let config = await configManager.config()
 
         // the alpha mask that we will convolve across all removable pixels
-        let removeMask = RemoveMask(
-          innerWallSize: config.outlierGroupPaintBorderInnerWallPixels,
-          radius: config.outlierGroupPaintBorderPixels
-        )
+        let border = config.appliedPaintBorder(width: self.width, height: self.height)
+        let removeMask = RemoveMask(innerWallSize: border.innerWall, radius: border.radius)
         
         // only remove when we have found at least one positive outlier group.  The actor only
         // snapshots which pixels those are; the mask is laid over them in `NativeWork`.
@@ -1757,7 +1771,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
             // merge hands back as its own (and the moving camera's does not)
             var precomputedFromMergedMask = false
 
-            if config.allowEarthAlignment {
+            if config.usesEarthLayer {
                 // The blend below takes the earth only where the feathered mask is below 255 — at
                 // 255 the earth pixel is multiplied by zero and the sky one is copied whole — so
                 // the earth merge is wanted from the first row that holds such a value to the
@@ -1824,7 +1838,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
                     earthImage = PixelatedImage(mat: earthAlignedImage)
                 }
             } else {
-                // not using earth alignment
+                // a moving camera without earth alignment
 
                 // use original image for the earth
                 earthImage = try await imageAccessor.load(
@@ -2125,6 +2139,11 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
               type: .autoProcessed,
               atSize: .original
             )
+        }
+
+        // the automatic image of an outlier method is the reference the frame was subtracted against
+        if autoProcessedImage == nil, useOutliers {
+            autoProcessedImage = try await savedOrRebuiltAlignedReference()
         }
 
         if autoProcessedImage == nil {
@@ -2440,19 +2459,21 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
             // of the earth and star aligned images, and subtract
             // that from the image instead of just the star aligned image
 
-            let alignmentResult = try await alignmentProcessor.loadOrCreateEarthAlignedImage()
-            let earthAlignedImage = alignmentResult.warpedFrame
-            let horizonMask = alignmentResult.warpedHorizon
+            var earthImage: PixelatedImage? = nil
+            var horizon: PixelatedImage? = nil
+            if config.usesEarthLayer {
+                let alignmentResult = try await alignmentProcessor.loadOrCreateEarthAlignedImage()
+                earthImage = alignmentResult.warpedFrame.flatMap { PixelatedImage(mat: $0) }
+                horizon = alignmentResult.warpedHorizon.flatMap { PixelatedImage(mat: $0) }
+            } else {
+                // the frame's own ground
+                earthImage = try await imageAccessor.load(
+                  frameIndex: frameIndex,
+                  type: .original,
+                  atSize: .original)
+            }
 
-            let earthImage = earthAlignedImage
-
-            if let earthImage,
-               let earth = PixelatedImage(mat: earthImage)
-            {
-                var horizon: PixelatedImage? = nil
-                if let horizonMask {
-                    horizon = PixelatedImage(mat: horizonMask)
-                }
+            if let earth = earthImage {
                 if horizon == nil {
                     // fall back to non merged horizon mask if we have to
                     horizon = try await horizonProcessor.loadOrCreateFinalHorizonMask()?.image
@@ -2500,7 +2521,53 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         }
 
         guard let imageToSubtract else { throw "unable to create image to subtract" }
+        try await saveAlignedReference(imageToSubtract, config: config)
         return (imageToSubtract, skyMask)
+    }
+
+    // MARK: - The saved aligned reference
+
+    /// Where this frame's saved reference goes: nil when its clean method or the settings do
+    /// without one (`Config.keepsAlignedReference`), or there is no horizon mask to blend across.
+    private func alignedReferencePath(config: Config) async throws -> String? {
+        guard config.keepsAlignedReference, await cleanMethod.usesOutliers else { return nil }
+        var horizonMask: HorizonMask? = nil
+        if config.horizonDetectionEnabled {
+            horizonMask = try await horizonProcessor.loadOrCreateFinalHorizonMask()
+            if horizonMask == nil { return nil }
+        }
+        return AlignedReferenceStore.path(frameIndex: frameIndex, horizonMask: horizonMask,
+                                          config: config)
+    }
+
+    /// Keeps a just built reference for the finish. A failure is not the frame's: the finish
+    /// builds it again.
+    private func saveAlignedReference(_ reference: PixelatedImage, config: Config) async throws {
+        guard writeOutputFiles, reference.bitsPerComponent == 16,
+              let path = try await alignedReferencePath(config: config)
+        else { return }
+        do {
+            try await AlignedReferenceStore.save(reference, to: path)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            Log.w("frame \(frameIndex) could not save its aligned reference: \(error)")
+        }
+    }
+
+    /// The reference as the finish of an outlier method reads it: the saved one, or built (and
+    /// saved) again when it is not there. Nil where no reference is kept, and the finish works
+    /// from the aligned images.
+    private func savedOrRebuiltAlignedReference() async throws -> PixelatedImage? {
+        let config = await configManager.config()
+        guard let path = try await alignedReferencePath(config: config) else { return nil }
+        if let saved = try await AlignedReferenceStore.load(from: path),
+           saved.bitsPerComponent == 16, saved.width == width, saved.height == height
+        {
+            return saved
+        }
+        let rebuilt = try await loadOrCreateAlignedReference().reference
+        return rebuilt.ensure16Bits
     }
 
 }

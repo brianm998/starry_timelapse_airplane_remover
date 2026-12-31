@@ -20,22 +20,44 @@ object OutlierTable {
      */
     data class Column(val key: String, val source: Source, val feature: String, val labelKey: String, val defaultVisible: Boolean)
 
-    private fun feature(name: String, visible: Boolean = true) = Column(name, Source.FEATURE, name, "ui.${name.lowercase()}", visible)
+    private fun feature(name: String, labelKey: String, visible: Boolean = true) = Column(name, Source.FEATURE, name, labelKey, visible)
 
     /** The optional columns, in the order the table shows them; the decision and the size are always there. macOS's defaults: which are on. */
     val columns: List<Column> = listOf(
         Column("name", Source.ID, "name", "ui.name", defaultVisible = false),
-        feature("width"), feature("height"),
-        feature("centerX", visible = false), feature("centerY", visible = false),
-        feature("minX", visible = false), feature("minY", visible = false), feature("maxX", visible = false), feature("maxY", visible = false),
-        feature("hypotenuse"), feature("aspectRatio"), feature("fillAmount"), feature("surfaceAreaRatio"),
-        feature("averagebrightness"), feature("medianBrightness"), feature("maxBrightness"),
-        feature("numberOfNearbyOutliersInSameFrame"), feature("maxHoughTransformCount"), feature("pixelBorderAmount"),
-        feature("averageLineVariance"), feature("lineLength"),
-        feature("nearbyDirectOverlapScore"), feature("boundingBoxOverlapScore"), feature("lineIntensityScore"), feature("linePixelScore"),
-        feature("borderBrightness"), feature("bunchCount"), feature("medianBunchSize"), feature("maxBunchSize"),
-        feature("neighborLineThetaScore"), feature("neighborLineRhoScore"), feature("neighborLineSizeScore"),
-        feature("neighborLineBrightnessScore"), feature("neighborLineDistanceScore"),
+        feature("width", "ui.width"),
+        feature("height", "ui.height"),
+        feature("centerX", "ui.centerx", visible = false),
+        feature("centerY", "ui.centery", visible = false),
+        feature("minX", "ui.minx", visible = false),
+        feature("minY", "ui.miny", visible = false),
+        feature("maxX", "ui.maxx", visible = false),
+        feature("maxY", "ui.maxy", visible = false),
+        feature("hypotenuse", "ui.hypotenuse"),
+        feature("aspectRatio", "ui.aspectratio"),
+        feature("fillAmount", "ui.fillamount"),
+        feature("surfaceAreaRatio", "ui.surfacearearatio"),
+        feature("averagebrightness", "ui.averagebrightness"),
+        feature("medianBrightness", "ui.medianbrightness"),
+        feature("maxBrightness", "ui.maxbrightness"),
+        feature("numberOfNearbyOutliersInSameFrame", "ui.numberofnearbyoutliersinsameframe"),
+        feature("maxHoughTransformCount", "ui.maxhoughtransformcount"),
+        feature("pixelBorderAmount", "ui.pixelborderamount"),
+        feature("averageLineVariance", "ui.averagelinevariance"),
+        feature("lineLength", "ui.linelength"),
+        feature("nearbyDirectOverlapScore", "ui.nearbydirectoverlapscore"),
+        feature("boundingBoxOverlapScore", "ui.boundingboxoverlapscore"),
+        feature("lineIntensityScore", "ui.lineintensityscore"),
+        feature("linePixelScore", "ui.linepixelscore"),
+        feature("borderBrightness", "ui.borderbrightness"),
+        feature("bunchCount", "ui.bunchcount"),
+        feature("medianBunchSize", "ui.medianbunchsize"),
+        feature("maxBunchSize", "ui.maxbunchsize"),
+        feature("neighborLineThetaScore", "ui.neighborlinethetascore"),
+        feature("neighborLineRhoScore", "ui.neighborlinerhoscore"),
+        feature("neighborLineSizeScore", "ui.neighborlinesizescore"),
+        feature("neighborLineBrightnessScore", "ui.neighborlinebrightnessscore"),
+        feature("neighborLineDistanceScore", "ui.neighborlinedistancescore"),
         Column("classificationScore", Source.CLASSIFICATION, "classification", "ui.classification_score", defaultVisible = true),
     )
 

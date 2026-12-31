@@ -174,6 +174,89 @@ final class SkyStarRefinementTests: XCTestCase {
         XCTAssertNotEqual(warp.alignmentState, .homographySuccess)
     }
 
+    // MARK: - the star fit grid
+
+    private func denseStars() -> [Star] {
+        var rand = Rand(seed: 53)
+        return (0..<2000).map { _ in
+            Star(x: 12 + rand.unit() * Double(width - 24), y: 12 + rand.unit() * Double(height - 24))
+        }
+    }
+
+    private func skyWarp(neighbor positions: [(x: Double, y: Double)], stars: [Star],
+                         imageWidth: Int, imageHeight: Int) throws -> AlignmentWarpInfo {
+        let base = try skyFeatures(frame(stars.map { (x: $0.x, y: $0.y) }, noiseSeed: 1))
+        let neighbor = try skyFeatures(frame(positions, noiseSeed: 2))
+        let result = try XCTUnwrap(
+          ImageAligner.computeHomography(
+            baseKeypoints: base, frameIndex: 0,
+            neighbors: [AlignmentNeighborInfo(filename: "neighbor", maskFilename: nil,
+                                              keypoints: neighbor, frameIndex: 1)],
+            matchMethod: .knnLowes, alignmentType: .sky, maxKeypoints: 2000,
+            writeDebugImages: false,
+            imageWidth: Int32(imageWidth), imageHeight: Int32(imageHeight),
+            handler: { _, _, _, _ in }))
+        return try XCTUnwrap(result.warpInfo.first)
+    }
+
+    /// Stars in the corner regions pushed 5px outwards, which no homography can follow.
+    func testCornerDistortionNamesTheCorners() throws {
+        let stars = denseStars()
+        let cellW = Double(width) / 6, cellH = Double(height) / 4
+        let distorted = stars.map { s -> (x: Double, y: Double) in
+            var p = moved(s)
+            if (s.x < cellW || s.x > 5 * cellW), (s.y < cellH || s.y > 3 * cellH) {
+                p.x += s.x < cellW ? -3.5 : 3.5
+                p.y += s.y < cellH ? -3.5 : 3.5
+            }
+            return p
+        }
+        let warp = try skyWarp(neighbor: distorted, stars: stars,
+                               imageWidth: width, imageHeight: height)
+        let fit = try XCTUnwrap(warp.starFit)
+        let line = try XCTUnwrap(fit.summaryLine())
+        for corner in ["top left", "top right", "bottom left", "bottom right"] {
+            XCTAssertTrue(line.contains(corner), "\(corner) is not named: \(line)")
+        }
+        XCTAssertTrue(line.contains("corner regions under half that"), line)
+        XCTAssertFalse(line.contains("not judged"), line)
+    }
+
+    func testAnUndistortedPairNamesNoCorner() throws {
+        let stars = denseStars()
+        let warp = try skyWarp(neighbor: stars.map(moved), stars: stars,
+                               imageWidth: width, imageHeight: height)
+        let line = try XCTUnwrap(try XCTUnwrap(warp.starFit).summaryLine())
+        XCTAssertTrue(line.contains("no corner region judged is under half that"), line)
+        XCTAssertFalse(line.contains("not judged"), line)
+    }
+
+    /// A pan of 120px is past the 24 MP seed search of 100px and inside a 61 MP frame's.
+    /// Only the size passed in differs; the rendered frames are the same small ones.
+    func testALargeFrameSearchesFurtherForTheStars() throws {
+        let stars = self.stars()
+        // stars panned off the frame are not rendered
+        let panned = stars.map { (x: $0.x + 120, y: $0.y) }.filter { $0.x < Double(width - 8) }
+        let warp = try skyWarp(neighbor: panned, stars: stars,
+                               imageWidth: 9504, imageHeight: 6336)
+        let h = try XCTUnwrap(warp.homography?.homographyValues, "no fit of a 120px pan")
+        XCTAssertEqual(h[2] / h[8], -120, accuracy: 0.5)
+    }
+
+    func testTheSummaryOfNothingIsNothingAndSparseCornersAreNotJudged() {
+        XCTAssertNil(StarFitGrid().summaryLine())
+        var matched = Array(repeating: 90, count: 24)
+        var available = Array(repeating: 100, count: 24)
+        matched[0] = 10                      // poor
+        matched[23] = 45                     // exactly half the centre's rate
+        matched[18] = 0; available[18] = 3   // ground
+        let line = StarFitGrid(matched: matched, available: available).summaryLine() ?? ""
+        XCTAssertTrue(line.contains("top left 10% (10/100)"), line)
+        XCTAssertFalse(line.contains("top right"), line)
+        XCTAssertFalse(line.contains("bottom right"), line)
+        XCTAssertTrue(line.contains("not judged (fewer than 20 stars): bottom left"), line)
+    }
+
     private struct Rand {
         private var state: UInt64
         init(seed: UInt64) { state = seed }

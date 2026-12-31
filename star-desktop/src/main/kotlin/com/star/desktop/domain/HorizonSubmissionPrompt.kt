@@ -1,11 +1,13 @@
 package com.star.desktop.domain
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import com.star.desktop.data.HorizonSubmissionRepository
 import com.star.desktop.util.Log
+import com.star.proto.HorizonSubmissionFrameDetails
 import com.star.proto.HorizonSubmissionOptions
 import com.star.proto.HorizonSubmissionPrecision
 import com.star.proto.HorizonSubmissionProgressEvent
@@ -79,15 +81,18 @@ data class HorizonSave(val frameIndex: Int, val corrected: Boolean, val line: Li
 
 /** What a dialog was raised for. */
 data class HorizonSubmissionRequest(
-    /** The frame and line the dialog shows. */
+    /** The frame and line the dialog shows first. */
     val preview: HorizonSave,
-    /** The frame the last save was made on, which *Back to painting* returns to. */
+    /** The frame the last save was made on. */
     val savedFrameIndex: Int,
     /** The startup flow's frames when the offer ended it; null from the ordinary painter. */
     val startupIndices: List<Int>?,
     /** The saves behind the offer, kept again if the user goes back to painting. */
     val saves: List<HorizonSave>,
 )
+
+/** Where a frame of a moving sequence differs from the set; null follows the set. */
+data class HorizonFrameOverride(val precision: HorizonSubmissionPrecision? = null, val tags: Set<String>? = null)
 
 /** The dialog's state. */
 class HorizonSubmissionDialogModel(
@@ -97,15 +102,30 @@ class HorizonSubmissionDialogModel(
     val isStationary: Boolean,
     private val sessionId: String,
     private val repository: HorizonSubmissionRepository,
-    private val loadPreview: suspend () -> ImageBitmap? = { null },
+    /** A frame's picture by index: a small one for the strip when the flag is set. */
+    private val loadPicture: suspend (Int, Boolean) -> ImageBitmap? = { _, _ -> null },
+    /** The line saved on disk for a frame painted in an earlier session. */
+    private val loadLine: suspend (Int) -> HorizonSave? = { null },
 ) {
     sealed interface Estimate {
         data object Estimating : Estimate
         data class Ready(val size: HorizonSubmissionEstimate) : Estimate
         data class Failed(val reason: String) : Estimate
+
+        /** Every frame is left out: there is nothing to ask the packager about. */
+        data object NoSelection : Estimate
     }
 
-    /** Not chosen for the user: Send asks for it. */
+    /** What the precision and tag controls read and write. */
+    enum class Scope { AllFrames, ThisFrame }
+
+    var detailScope by mutableStateOf(Scope.AllFrames)
+
+    /** The frames with details of their own, by index. An override stays one until reset, even when it equals the set's. */
+    var overrides by mutableStateOf(emptyMap<Int, HorizonFrameOverride>())
+        private set
+
+    /** The set's precision. Not chosen for the user: Send asks for it. */
     var precision by mutableStateOf<HorizonSubmissionPrecision?>(null)
 
     /** Send was pressed with no precision: the follow-up question is showing. */
@@ -130,18 +150,58 @@ class HorizonSubmissionDialogModel(
 
     var estimate by mutableStateOf<Estimate>(Estimate.Estimating)
         private set
-    var preview by mutableStateOf<ImageBitmap?>(null)
-        private set
-
-    /** The painted frames of the last estimate that answered; kept while another is asked or fails. */
-    private var paintedCount by mutableStateOf<Int?>(null)
 
     /**
-     * How many horizons Send sends. A stationary sequence has one mask however many frames were painted; a moving one sends every
-     * painted frame on disk, which only the estimate knows.
+     * Every painted frame on disk, from the first estimate that answered, which is asked with no selection. Later ones carry a
+     * selection and must not shrink it.
+     */
+    private var listed by mutableStateOf<List<Int>?>(null)
+
+    /** The frame shown large. */
+    var shownFrame by mutableStateOf(request.preview.frameIndex)
+        private set
+
+    /** The painted frames left out of a moving sequence's submission. */
+    var excluded by mutableStateOf(emptySet<Int>())
+        private set
+
+    /** The large pictures and the strip's small ones, by frame, as they arrive. */
+    private val pictures = mutableStateMapOf<Int, ImageBitmap>()
+    private val thumbnails = mutableStateMapOf<Int, ImageBitmap>()
+
+    /** The line of each frame: this session's save, else the one read from disk. */
+    private val lines = mutableStateMapOf<Int, HorizonSave>().apply {
+        for (save in request.saves + request.preview) put(save.frameIndex, save)
+    }
+    private val askedPictures = mutableSetOf<Int>()
+    private val askedThumbnails = mutableSetOf<Int>()
+    private val askedLines = mutableSetOf<Int>()
+
+    /** The painted frames: this session's saves until the list is known. */
+    val frames: List<Int> get() = listed ?: request.saves.map { it.frameIndex }.sorted()
+
+    /** Which frames are sent can be chosen once they are all known. */
+    val canChoose: Boolean get() = listed != null
+
+    /** A stationary sequence has one mask, and one painted frame leaves nothing to choose. */
+    val showsStrip: Boolean get() = !isStationary && frames.size > 1
+    val included: List<Int> get() = frames.filter { it !in excluded }
+    val preview: ImageBitmap? get() = pictures[shownFrame]
+    val shownLine: HorizonSave? get() = lines[shownFrame]
+
+    /** The shown frame's place among the painted ones, from 1. */
+    val shownPosition: Int get() = frames.indexOf(shownFrame).coerceAtLeast(0) + 1
+
+    fun line(frame: Int): HorizonSave? = lines[frame]
+
+    fun thumbnail(frame: Int): ImageBitmap? = thumbnails[frame]
+
+    /**
+     * How many horizons Send sends. A stationary sequence has one mask however many frames were painted; a moving one sends the
+     * painted frames left included.
      */
     val horizonCount: Int
-        get() = if (isStationary) 1 else paintedCount ?: request.saves.size
+        get() = if (isStationary) 1 else included.size
 
     private var estimating: Job? = null
 
@@ -152,12 +212,101 @@ class HorizonSubmissionDialogModel(
     /** Start what the dialog shows: the picture and the first estimate. */
     fun appear() {
         estimateSize()
-        if (preview == null) scope.launch { preview = loadPreview() }
+        loadShown()
+    }
+
+    /** Show [frame] large, with its own line. */
+    fun show(frame: Int) {
+        if (frame !in frames) return
+        shownFrame = frame
+        loadShown()
+    }
+
+    /** The strip's Left and Right. */
+    fun moveShown(step: Int) {
+        val all = frames
+        val at = all.indexOf(shownFrame)
+        if (at >= 0) all.getOrNull(at + step)?.let(::show)
+    }
+
+    /** What one cell of the strip needs, asked when it comes into view. */
+    fun loadCell(frame: Int) {
+        fetchLine(frame)
+        fetch(frame, thumbnails, askedThumbnails) { loadPicture(frame, true) }
+    }
+
+    private fun loadShown() {
+        val frame = shownFrame
+        fetchLine(frame)
+        fetch(frame, pictures, askedPictures) { loadPicture(frame, false) }
+    }
+
+    private fun fetchLine(frame: Int) = fetch(frame, lines, askedLines) { loadLine(frame) }
+
+    /** Ask for [frame]'s entry of [into] once; one that came to nothing may be asked again. */
+    private fun <T : Any> fetch(frame: Int, into: MutableMap<Int, T>, asked: MutableSet<Int>, load: suspend () -> T?) {
+        if (frame in into || !asked.add(frame)) return
+        scope.launch {
+            val loaded = load()
+            if (loaded != null) into[frame] = loaded else asked.remove(frame)
+        }
+    }
+
+    fun setIncluded(frame: Int, include: Boolean) {
+        if (!canChoose || isStationary || include != (frame in excluded)) return
+        excluded = if (include) excluded - frame else excluded + frame
+        estimateSize()
+    }
+
+    fun includeAll() {
+        if (excluded.isEmpty()) return
+        excluded = emptySet()
+        estimateSize()
+    }
+
+    // the set's details and a frame's own
+
+    /** The controls work on the shown frame alone. Only where the strip is. */
+    val editsShownFrame: Boolean get() = showsStrip && detailScope == Scope.ThisFrame
+
+    /** A frame's effective values: its own, else the set's. */
+    fun precisionOf(frame: Int): HorizonSubmissionPrecision? = overrides[frame]?.precision ?: precision
+
+    fun tagsOf(frame: Int): Set<String> = overrides[frame]?.tags ?: tags
+
+    /** What the controls show as chosen. */
+    val editedPrecision: HorizonSubmissionPrecision? get() = if (editsShownFrame) precisionOf(shownFrame) else precision
+    val editedTags: Set<String> get() = if (editsShownFrame) tagsOf(shownFrame) else tags
+
+    fun choose(chosen: HorizonSubmissionPrecision) {
+        if (editsShownFrame) override { it.copy(precision = chosen) } else precision = chosen
     }
 
     fun toggle(tag: String) {
-        tags = if (tag in tags) tags - tag else tags + tag
+        val chosen = if (tag in editedTags) editedTags - tag else editedTags + tag
+        if (editsShownFrame) override { it.copy(tags = chosen) } else tags = chosen
     }
+
+    private fun override(change: (HorizonFrameOverride) -> HorizonFrameOverride) {
+        overrides = overrides + (shownFrame to change(overrides[shownFrame] ?: HorizonFrameOverride()))
+    }
+
+    /** The shown frame follows the set again. */
+    fun useSetDetails() { overrides = overrides - shownFrame }
+
+    private fun ordered(chosen: Set<String>) = HorizonSubmissionPrompt.tags.filter { it in chosen }
+
+    /** The included frames with details of their own. The engine's list replaces the set's, so it is the whole one. */
+    private val frameDetails: List<HorizonSubmissionFrameDetails>
+        get() = if (isStationary) emptyList() else included.mapNotNull { frame ->
+            overrides[frame]?.let { own ->
+                HorizonSubmissionFrameDetails.newBuilder()
+                    .setFrameIndex(frame)
+                    .setPrecision(own.precision ?: HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_UNSPECIFIED)
+                    .addAllTags(ordered(tagsOf(frame)))
+                    .build()
+            }
+        }
 
     val options: HorizonSubmissionOptions
         get() = HorizonSubmissionOptions.newBuilder()
@@ -165,12 +314,19 @@ class HorizonSubmissionDialogModel(
             .setExtraFrames(if (isStationary) extraFrames else 0)
             .setFullResolutionExtras(isStationary && fullResolution)
             .setPrecision(precision ?: HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_UNSPECIFIED)
-            .addAllTags(HorizonSubmissionPrompt.tags.filter { it in tags })
+            .addAllTags(ordered(tags))
+            .addAllFrames(if (isStationary || excluded.isEmpty()) emptyList() else included)
+            .addAllFrameDetails(frameDetails)
             .build()
 
     /** Ask again how big it would be, dropping the question still in flight. */
     fun estimateSize() {
         estimating?.cancel()
+        // no frames means every frame to the engine, so an empty selection is never asked about
+        if (horizonCount == 0 && canChoose) {
+            estimate = Estimate.NoSelection
+            return
+        }
         estimate = Estimate.Estimating
         val asked = options
         estimating = scope.launch {
@@ -181,13 +337,15 @@ class HorizonSubmissionDialogModel(
             } catch (e: Throwable) {
                 Estimate.Failed(e.message ?: e.toString())
             }
-            (estimate as? Estimate.Ready)?.let { paintedCount = it.size.paintedFrames.size }
+            val painted = (estimate as? Estimate.Ready)?.size?.paintedFrames
+            if (listed == null && !painted.isNullOrEmpty()) listed = painted.sorted()
         }
     }
 
     private fun close() { estimating?.cancel() }
 
     fun send() {
+        if (horizonCount == 0) return
         if (precision == null) { askingPrecision = true; return }
         close()
         onSend(options)
@@ -250,7 +408,7 @@ class HorizonSubmissionFlow(private val question: HorizonSubmissionQuestion) {
         relayConfigured: Boolean,
         makeDialog: (HorizonSubmissionRequest) -> HorizonSubmissionDialogModel,
         send: (HorizonSubmissionOptions, Int) -> Unit,
-        reopen: (HorizonSubmissionRequest) -> Unit,
+        reopen: (HorizonSubmissionRequest, Int) -> Unit,
     ) {
         val recorded = saves
         saves = emptyList()
@@ -268,7 +426,7 @@ class HorizonSubmissionFlow(private val question: HorizonSubmissionQuestion) {
             model.onBackToPainting = {
                 _dialog.value = null
                 saves = request.saves
-                reopen(request)
+                reopen(request, model.shownFrame)
             }
             _dialog.value = model
         }

@@ -85,6 +85,23 @@ public enum FrameRate: Equatable, CaseIterable, Hashable, Codable, Sendable {
         self = ntsc.first { abs($0.rawValue - rate) < 0.01 } ?? FrameRate(rawValue: rate)
     }
 
+    /// How far apart, as a fraction of `r_frame_rate`, ffprobe's two rates may be for a video still to count as constant.
+    static let constantRateTolerance = 0.005
+
+    /// The rate to import a video at, from its `r_frame_rate` and `avg_frame_rate` as ffprobe prints them.
+    ///
+    /// `r_frame_rate` is the finest step the timestamps keep to, which for a variable rate is often 30 or 120 whatever the real
+    /// rate is.  Every picture decoded becomes one frame and a render gives them all the same length, so only the average gives
+    /// back the video's length (and keeps its sound in step).  `evenedOut` says the average was taken for that reason.
+    static func imported(rFrameRate: String, avgFrameRate: String) -> (rate: FrameRate, evenedOut: Bool) {
+        let real = framesPerSecond(parsing: rFrameRate)
+        let average = framesPerSecond(parsing: avgFrameRate)
+        if let real, let average, abs(real - average) > real * constantRateTolerance {
+            return (FrameRate(measured: average), true)
+        }
+        return ((real ?? average).map { FrameRate(measured: $0) } ?? .fps_24, false)
+    }
+
     /// star used to keep only the numerator of 24000/1001, 30000/1001 and 60000/1001, and saved
     /// that. This gives back the rate that was meant, and any other rate as it is.
     public var repairingDroppedDenominator: FrameRate {
