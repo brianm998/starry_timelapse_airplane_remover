@@ -732,6 +732,7 @@ class Revise(CommandsBase):
         self.assertEqual(self.commands[-1][1]["STAR_USE_GPU_FOR_MERGE"], "0")
         self.assertEqual(answer["output"], "reviewed again")
         self.assertEqual([m.get("revised", False) for m in answer["submission"]["masks"]], [True, False])
+        self.assertIn("camera", answer["submission"])
         self.assertEqual(self.github.requests, [])
         listed = self.listed()[0][DRAFT]
         for key in ("camera", "camera_source", "owner_notes"):
