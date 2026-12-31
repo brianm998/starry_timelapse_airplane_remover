@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # s4760 manual run for task #4554: refit the trail classifier on today's blobs and features, compare it with the
 # forests held out by whole sequence, and run the removal gate. Run by the owner on pronghorn. CPU merge only.
-# usage: scripts/exit/s4760-manual.sh            (WORK=<dir> CHUNK=<frames> SOURCE=<dir> override the defaults)
+# usage: scripts/exit/s4760-manual.sh            (WORK=<dir> CHUNK=<frames> PAD=<frames> SOURCE=<dir> override the
+#        defaults; COMPARE_ARGS goes to compare_forests.py compare; CHECK_SKY=1 stops after a chunk whose features
+#        hold no sky persistence value)
 # Resumable: run it again after any stop. SOURCE is only read. Intermediates are deleted after each chunk.
 # Ends with "VERDICT: PASS" or "VERDICT: FAIL" (also in $WORK/RESULT.txt); the models stay in $WORK/model and are
 # not committed: the Classifiers directory is left as it was.
@@ -12,7 +14,7 @@ refit_memory="${STAR_MEMORY_LIMIT_MB:-65536}"   # the gate scripts keep their ow
 SOURCE="${SOURCE:-/mnt/branch/star_validated}"
 WORK="${WORK:-/Volumes/qp/star-refit-4760}"
 CHUNK="${CHUNK:-100}"   # frames per star run; a stop costs at most one chunk
-PAD=3                   # extra frames of context on both sides of a chunk, not collected
+PAD="${PAD:-3}"         # extra frames of context on both sides of a chunk, not collected
 SEQUENCES="LRT_02_18_2023-a7sii-2 LRT_03_16_2024-fx3-2 LRT_07_15_2023-a7riiia-2 LRT_12_22_2022-a9-2"
 SUFFIX="-aurora-topaz"
 LABEL_SUFFIX="-aurora-topaz-star-v-0_7_0-strong"
@@ -53,8 +55,11 @@ if [ -f "$WORK/code" ]; then
 else
   echo "$code" > "$WORK/code"
   echo "$CHUNK" > "$WORK/chunk"
+  echo "$PAD" > "$WORK/pad"
 fi
 [ "$(cat "$WORK/chunk")" = "$CHUNK" ] || die "$WORK was started with CHUNK=$(cat "$WORK/chunk")"
+used_pad="$(cat "$WORK/pad" 2>/dev/null || echo 3)"
+[ "$used_pad" = "$PAD" ] || die "$WORK was started with PAD=$used_pad"
 
 built=0
 build_legacy_cli() {
@@ -116,6 +121,12 @@ for short in $SEQUENCES; do
       if [ -n "$missing" ] && [ "${ALLOW_MISSING:-0}" != 1 ]; then
         die "no feature file for frames$missing (log $log); ALLOW_MISSING=1 to go on without them"
       fi
+      # a run that worked out no sky persistence would only show it hours later, as two constant columns
+      if [ "${CHECK_SKY:-0}" = 1 ]; then
+        cat "$collected"/outliers/*/outlier_data.csv \
+          | awk -F, 'NF == 53 && $52 + 0 >= 0 {found = 1} END {exit !found}' \
+          || die "no frame of $short up to $((end - 1)) has a sky persistence value (log $log)"
+      fi
       rm -rf "${chunk:?}"
       touch "$mark"
     fi
@@ -130,7 +141,9 @@ py compare_forests.py prepare "${runs[@]}" "${sizes[@]}" --labels "$SOURCE" --ou
 heavy bash -c 'cd "$1" && shift && uv run --frozen python train.py "$@"' _ "$trainer" --table "$table" --out-dir "$model"
 held_out=PASS
 rm -f "$WORK/compare.md"
+# COMPARE_ARGS is split into words on purpose
 py compare_forests.py compare --table "$table" "${runs[@]}" --model-dir "$model" --out "$WORK/compare.md" \
+  ${COMPARE_ARGS:-} \
   || held_out=FAIL
 [ -f "$WORK/compare.md" ] || die "the comparison did not run"
 
@@ -178,6 +191,11 @@ set +e
   echo
   cat "$WORK/compare.md"
   echo
+  cat "$WORK"/logs/*.log | awk '
+    match($0, /sky persistence of [0-9]+ groups took [0-9.]+/) {
+      split(substr($0, RSTART, RLENGTH), w, " "); frames++; groups += w[4]; seconds += w[7] }
+    END { if (frames) printf "sky persistence: %d frames, %.0f groups and %.2f seconds per frame\n\n",
+                             frames, groups / frames, seconds / frames }'
   cat "$gate/classifier.txt"
   echo
   python3 -I - "$gate" "$held_out" <<'PY'
