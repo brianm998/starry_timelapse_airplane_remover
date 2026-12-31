@@ -4,7 +4,7 @@ name: Rerun unacquired jobs
 # shows red although no code failed. This reruns such a run's failed jobs: a develop push run at most three times, while
 # its commit is still develop's tip, and the nightly macOS checks (macos-nightly.yml, the full Gherkin run) at most
 # twelve times, while no other run of theirs is waiting or has replaced them; .github/scripts/rerun_unacquired.py decides. MASON's mason/**
-# branches are left to MASON.
+# branches are left to MASON. A full Gherkin run whose macOS features our own Mac proved has its mac-proof job rerun instead.
 # A workflow_run trigger and a schedule only fire from the copy of this file on the default branch.
 
 on:
@@ -44,6 +44,7 @@ jobs:
       actions: write   # reruns failed jobs
       checks: read
       contents: read
+      statuses: read   # our Mac's proof of a full Gherkin run
     steps:
       # the default branch's code, never the triggering run's head
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
