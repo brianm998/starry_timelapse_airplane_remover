@@ -15,6 +15,9 @@ public final class AppController {
   public let decisions: DecisionQueue
   /// The mask edits not yet saved.
   public let maskEdits = MaskEditStore()
+  /// Writes a mask edit back to the corpus.
+  public private(set) lazy var maskSaver = MaskSaver(settings: settings, runner: runner, submissions: submissions,
+                                                     edits: maskEdits, queue: decisions)
   /// The frames and masks every screen shows.
   public let images = FrameImageLoader()
   /// The Corpus section; nothing is read until it is first shown.

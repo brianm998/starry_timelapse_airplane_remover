@@ -39,6 +39,7 @@ public struct HorizonViewer: View {
     VStack(spacing: 0) {
       ViewerControls(model: model)
       if model.canOfferEditing { MaskEditControls(model: model) }
+      if let editing, editing.save != nil { MaskSaveBar(model: model, context: editing) }
       ForEach(model.warnings, id: \.self) { warning in
         Label(warning, systemImage: "exclamationmark.triangle")
           .foregroundStyle(.orange)
@@ -159,7 +160,7 @@ struct MaskEditControls: View {
         Button("Redo") { model.redo() }
           .keyboardShortcut("z", modifiers: [.command, .shift])
           .disabled(edit?.canRedo != true)
-        Button("Revert to submitted") { model.revert() }
+        Button("Revert to saved") { model.revert() }
           .disabled(edit?.isModified != true)
         Button("Done") { model.endEditing() }
       } else {
@@ -193,7 +194,9 @@ struct ThumbnailStrip: View {
         LazyHStack(spacing: 6) {
           ForEach(model.items) { item in
             ThumbnailView(item: item, source: source, isSelected: item.id == model.selectedID,
-                          isEdited: model.editContext.map { $0.store.isEdited($0.submission, item.id) } ?? false,
+                          isEdited: model.editContext.map { context in
+                            item.mask.map { context.store.isEdited(context.submission, $0.path) } ?? false
+                          } ?? false,
                           marks: marks[item.id] ?? [])
               .onTapGesture { model.select(item.id) }
               .id(item.id)

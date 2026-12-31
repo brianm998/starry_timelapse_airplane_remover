@@ -17,10 +17,10 @@ struct EditGesture {
 extension ViewerModel {
   public static let brushSizes: ClosedRange<CGFloat> = 2...400
 
-  /// The selected frame's edit, when it has one that fits the frame.
+  /// The edit of the selected frame's mask, when it has one that fits the frame.
   var currentEdit: MaskEdit? {
-    guard let editContext, let selectedID, let frameSize,
-          let edit = editContext.store.edit(editContext.submission, selectedID),
+    guard let editContext, let file = selectedItem?.mask?.path, let frameSize,
+          let edit = editContext.store.edit(editContext.submission, file),
           edit.model.width == frameSize.width, edit.model.height == frameSize.height
     else { return nil }
     return edit
@@ -35,11 +35,16 @@ extension ViewerModel {
   }
 
   /// Whether this viewer offers editing at all.
-  var canOfferEditing: Bool { editContext?.store.enabled ?? false }
+  var canOfferEditing: Bool { editContext != nil }
+
+  /// Whether a save has the submission locked.
+  private var isLocked: Bool {
+    editContext.map { $0.store.isSaving($0.submission) } ?? false
+  }
 
   func setEditContext(_ context: MaskEditContext?) {
     editContext = context
-    if context?.refusal != nil || context?.store.enabled != true { endEditing() }
+    if context == nil || context?.refusal != nil { endEditing() }
   }
 
   func beginEditing() {
@@ -57,8 +62,9 @@ extension ViewerModel {
 
   /// Gets the selected frame its edit, once its mask and size are known.
   func attachEdit() {
-    guard isEditing, let editContext, let selectedID, let mask = maskImage, let size = frameSize else { return }
-    let edit = editContext.store.open(editContext.submission, selectedID, refusal: editContext.refusal) {
+    guard isEditing, let editContext, let file = selectedItem?.mask?.path, let mask = maskImage, let size = frameSize
+    else { return }
+    let edit = editContext.store.open(editContext.submission, file, refusal: editContext.refusal) {
       mask.fitted(toWidth: size.width, height: size.height)
     }
     editContext.store.releaseUntouched(except: edit)
@@ -86,7 +92,7 @@ extension ViewerModel {
   @discardableResult
   func pointerDown(at point: CGPoint, option: Bool) -> PixelRect? {
     finishGesture()
-    guard isEditing, editContext?.refusal == nil, let edit = currentEdit else { return nil }
+    guard isEditing, !isLocked, editContext?.refusal == nil, let edit = currentEdit else { return nil }
     let start = transform.imagePoint(fromView: point)
     gesture = EditGesture(edit: edit, tool: tool, last: start, line: tool == .line ? [start] : [])
     edit.model.beginStroke()
@@ -143,7 +149,7 @@ extension ViewerModel {
   func revert() { history { $0.revert() } }
 
   private func history(_ change: (MaskEditModel) -> PixelRect?) {
-    guard isEditing, gesture == nil, editContext?.refusal == nil, let edit = currentEdit,
+    guard isEditing, !isLocked, gesture == nil, editContext?.refusal == nil, let edit = currentEdit,
           let changed = change(edit.model)
     else { return }
     edit.layer.invalidate(changed)
