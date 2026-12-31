@@ -179,6 +179,9 @@ jobs:
       - name: Plain release script, and no tag-triggered release builds (its own tests)
         run: bash scripts/test_plain_release.sh
 
+      - name: The release scripts keep the owner's Mac safe
+        run: bash scripts/test_release_local.sh
+
       - name: macOS nightly runs the same commands as the jobs it copies
         run: python3 .github/scripts/test_macos_nightly.py
 

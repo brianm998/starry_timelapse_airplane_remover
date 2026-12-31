@@ -82,6 +82,7 @@ xcodebuild \
     -scheme "Star Release" \
     -configuration "Release" \
     -archivePath "${BUILD_DIR}/star.xcarchive" \
+    ${STAR_DERIVED_DATA:+-derivedDataPath "$STAR_DERIVED_DATA"} \
     "${XCODEBUILD_VERSION_ARGS[@]}" \
     ONLY_ACTIVE_ARCH=NO \
     "${XCODEBUILD_SIGNING_ARGS[@]}" \
