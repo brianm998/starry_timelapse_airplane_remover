@@ -67,7 +67,7 @@ final class SequenceOwnershipTests: XCTestCase {
     /// What a process that died leaves: files nobody has locked, with or without the record of who it was.
     func testLeftoversOfAGoneOwnerDoNotBlockAndAreRemoved() throws {
         try fm.createDirectory(atPath: owners, withIntermediateDirectories: true)
-        let record = #"{"client":"gui","pid":1,"host":"h","startedAt":0}"#
+        let record = #"{"client":"gui","pid":1,"startedAt":0}"#
         for name in ["gone.lock", "bare.lock"] { try Data().write(to: URL(fileURLWithPath: "\(owners)/\(name)")) }
         for name in ["gone.json", "orphan.json"] { try Data(record.utf8).write(to: URL(fileURLWithPath: "\(owners)/\(name)")) }
 
@@ -76,6 +76,16 @@ final class SequenceOwnershipTests: XCTestCase {
 
         claim.release()
         XCTAssertFalse(fm.fileExists(atPath: owners), "nothing is left to fix by hand")
+    }
+
+    /// Looking up the host name goes to the network, and froze the gui for half a minute on every open.
+    func testTheRecordHoldsNothingThatNeedsTheNetwork() throws {
+        let claim = try SequenceOwnership.claim(folder: folder, client: .gui)
+        defer { claim.release() }
+        let name = try XCTUnwrap(files().first { $0.hasSuffix(".json") })
+        let data = try XCTUnwrap(fm.contents(atPath: "\(owners)/\(name)"))
+        let record = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(Set(record.keys), ["client", "pid", "startedAt"])
     }
 
     func testAFolderThatWasThereStays() throws {
