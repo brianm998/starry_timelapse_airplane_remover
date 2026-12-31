@@ -1,0 +1,532 @@
+diff --git a/StarCore/Sources/StarCore/AlignedReferenceStore.swift b/StarCore/Sources/StarCore/AlignedReferenceStore.swift
+index 9b2b0d502..a86881f0d 100644
+--- a/StarCore/Sources/StarCore/AlignedReferenceStore.swift
++++ b/StarCore/Sources/StarCore/AlignedReferenceStore.swift
+@@ -1,4 +1,5 @@
+ import Foundation
++import StarCpp
+ import logging
+ import StarCppBridge
+ 
+@@ -48,7 +49,9 @@ enum AlignedReferenceStore {
+     static func load(from path: String) async throws -> PixelatedImage? {
+         guard FileManager.default.fileExists(atPath: path) else { return nil }
+         return try await IOWork.runUnlessCancelled(path: path, bytes: 0) {
+-            MatWrapper.load(fromFilename: path).flatMap { PixelatedImage(mat: $0) }
++            star_io_set_entry("AlignedReferenceStore.load")
++            defer { star_io_set_entry(nil) }
++            return MatWrapper.load(fromFilename: path).flatMap { PixelatedImage(mat: $0) }
+         }
+     }
+ 
+diff --git a/StarCore/Sources/StarCore/AsyncOperation.swift b/StarCore/Sources/StarCore/AsyncOperation.swift
+index 7cf5f685c..79b00768c 100644
+--- a/StarCore/Sources/StarCore/AsyncOperation.swift
++++ b/StarCore/Sources/StarCore/AsyncOperation.swift
+@@ -1,4 +1,5 @@
+ import Foundation
++import StarCpp
+ import StarCoreC
+ import logging
+ 
+@@ -179,7 +180,10 @@ open class AsyncOperation: Operation, @unchecked Sendable {
+                                                          name: self.name,
+                                                          reserved: memBytes)
+                                            : nil
+-            await self.asyncExecute()
++            let ioName = String(describing: Swift.type(of: self))
++            let ioStart = star_io_now()
++            await IOTag.$op.withValue(ioName) { await self.asyncExecute() }
++            star_io_event("op", ioName, "", 0, ioStart, star_io_now())
+             OperationThroughput.record(self.type)
+             await probe?.finish()
+ 
+diff --git a/StarCore/Sources/StarCore/DecodedFrameStore.swift b/StarCore/Sources/StarCore/DecodedFrameStore.swift
+index 3a235aac2..ed2a2f18d 100644
+--- a/StarCore/Sources/StarCore/DecodedFrameStore.swift
++++ b/StarCore/Sources/StarCore/DecodedFrameStore.swift
+@@ -1,6 +1,7 @@
+ import Foundation
+ import StarCppBridge
+ import logging
++import StarCpp
+ 
+ /// Decodes each original once per merge op, however many merges inside the op ask for it.
+ ///
+@@ -122,19 +123,25 @@ public final class DecodedFrameStore: @unchecked Sendable {
+             // Not pinned: decode uncached.
+             condition.unlock()
+             countDecode()
++            star_io_set_entry("store.unpinned")
++            defer { star_io_set_entry(nil) }
+             return decoder(filename)
+         }
+         while entry.loading { condition.wait() }
+         if let mat = entry.mat {
+             cacheHitCount += 1
+             condition.unlock()
++            let now = star_io_now()
++            star_io_event("hit", "store", filename, 0, now, now)
+             return mat
+         }
+         entry.loading = true
+         condition.unlock()
+ 
+         countDecode()
++        star_io_set_entry("store.pinned")
+         let mat = decoder(filename)
++        star_io_set_entry(nil)
+ 
+         condition.lock()
+         entry.loading = false
+diff --git a/StarCore/Sources/StarCore/IOWork.swift b/StarCore/Sources/StarCore/IOWork.swift
+index 8a14316c7..5f07333d8 100644
+--- a/StarCore/Sources/StarCore/IOWork.swift
++++ b/StarCore/Sources/StarCore/IOWork.swift
+@@ -1,4 +1,5 @@
+ import Foundation
++import StarCpp
+ import logging
+ #if canImport(Darwin)
+ import Darwin
+@@ -132,13 +133,22 @@ public enum IOWork {
+     ) async throws -> T {
+         let volumeID = volume(of: path)
+         let gate = gate(forVolume: volumeID)
++        let ioOp = IOTag.op
++        let asked = star_io_now()
+         guard await gate.acquire() else { throw CancellationError() }
++        star_io_event("gate.wait", "", path, UInt64(bytes), asked, star_io_now())
+         defer { gate.release() }
+         let (ioPolicy, itemQoS) = snapshot()
+         let result: T = try await withCheckedThrowingContinuation { continuation in
+             queue.async(qos: itemQoS, flags: .enforceQoS) {
++                star_io_set_op(ioOp)
++                defer { star_io_set_op(nil) }
+                 do {
+-                    continuation.resume(returning: try withThreadPolicy(ioPolicy, work))
++                    continuation.resume(returning: try withThreadPolicy(ioPolicy) {
++                        let result = try work()
++                        star_io_throttle(path, UInt64(bytes))
++                        return result
++                    })
+                 } catch {
+                     continuation.resume(throwing: error)
+                 }
+@@ -156,12 +166,21 @@ public enum IOWork {
+     ) async -> T {
+         let volumeID = volume(of: path)
+         let gate = gate(forVolume: volumeID)
++        let ioOp = IOTag.op
++        let asked = star_io_now()
+         await gate.acquireIgnoringCancellation()
++        star_io_event("gate.wait", "", path, UInt64(bytes), asked, star_io_now())
+         defer { gate.release() }
+         let (ioPolicy, itemQoS) = snapshot()
+         let result: T = await withCheckedContinuation { continuation in
+             queue.async(qos: itemQoS, flags: .enforceQoS) {
+-                continuation.resume(returning: withThreadPolicy(ioPolicy, work))
++                star_io_set_op(ioOp)
++                defer { star_io_set_op(nil) }
++                continuation.resume(returning: withThreadPolicy(ioPolicy) {
++                    let result = work()
++                    star_io_throttle(path, UInt64(bytes))
++                    return result
++                })
+             }
+         }
+         record(volume: volumeID, bytes: bytes)
+@@ -173,10 +192,16 @@ public enum IOWork {
+     public static func runBlocking<T>(path: String, bytes: Int = 0, _ work: () -> T) -> T {
+         let volumeID = volume(of: path)
+         let gate = gate(forVolume: volumeID)
++        let asked = star_io_now()
+         gate.acquireBlocking()
++        star_io_event("gate.wait", "", path, UInt64(bytes), asked, star_io_now())
+         defer { gate.release() }
+         let (ioPolicy, _) = snapshot()
+-        let result = withThreadPolicy(ioPolicy, work)
++        let result = withThreadPolicy(ioPolicy) {
++            let result = work()
++            star_io_throttle(path, UInt64(bytes))
++            return result
++        }
+         record(volume: volumeID, bytes: bytes)
+         return result
+     }
+diff --git a/StarCore/Sources/StarCore/ImageAccessor.swift b/StarCore/Sources/StarCore/ImageAccessor.swift
+index 428279c6f..4de9e88c0 100644
+--- a/StarCore/Sources/StarCore/ImageAccessor.swift
++++ b/StarCore/Sources/StarCore/ImageAccessor.swift
+@@ -273,9 +273,11 @@ public struct ImageAccessor: Sendable {
+     public func loadFinal(
+       frameIndex: Int,
+       type imageType: FrameViewMode,
+-      atSize size: ImageDisplaySize
++      atSize size: ImageDisplaySize,
++      file: String = #fileID,
++      line: Int = #line
+     ) async throws -> PixelatedImage? {
+-        let image = await self.loadInt(frameIndex: frameIndex, type: imageType, atSize: size)
++        let image = await self.loadInt(frameIndex: frameIndex, type: imageType, atSize: size, file: file, line: line)
+         if image == nil { try Task.checkCancellation() }
+         try checkMatchesSequenceFormat(image, frameIndex: frameIndex, type: imageType, atSize: size)
+         return image
+@@ -284,9 +286,11 @@ public struct ImageAccessor: Sendable {
+     public func load(
+       frameIndex: Int,
+       type imageType: FrameViewMode,
+-      atSize size: ImageDisplaySize
++      atSize size: ImageDisplaySize,
++      file: String = #fileID,
++      line: Int = #line
+     ) async throws -> PixelatedImage? {
+-        let image = await self.loadInt(frameIndex: frameIndex, type: imageType, atSize: size)
++        let image = await self.loadInt(frameIndex: frameIndex, type: imageType, atSize: size, file: file, line: line)
+         if image == nil { try Task.checkCancellation() }
+         try checkMatchesSequenceFormat(image, frameIndex: frameIndex, type: imageType, atSize: size)
+         return image
+@@ -322,7 +326,9 @@ public struct ImageAccessor: Sendable {
+     public func loadInt(
+       frameIndex: Int,
+       type imageType: FrameViewMode,
+-      atSize size: ImageDisplaySize
++      atSize size: ImageDisplaySize,
++      file: String = #fileID,
++      line: Int = #line
+     ) async -> PixelatedImage? {
+         var numRetries = 4
+         Log.d("load \(frameIndex) type \(imageType) atSize \(size)")
+@@ -333,7 +339,7 @@ public struct ImageAccessor: Sendable {
+                                                atSize: size)
+                 {
+                     if FileManager.default.fileExists(atPath: filename),
+-                       let image = await imageCache.loadImage(filename: filename)
++                       let image = await imageCache.loadImage(filename: filename, file: file, line: line)
+                     {
+                         Log.d("filename \(filename) exists, returning \(image.description)")
+                         // Horizon masks must always be CV_8UC1 for OpenCV operations
+diff --git a/StarCore/Sources/StarCore/ImageCache.swift b/StarCore/Sources/StarCore/ImageCache.swift
+index 4515fac02..7c561853a 100644
+--- a/StarCore/Sources/StarCore/ImageCache.swift
++++ b/StarCore/Sources/StarCore/ImageCache.swift
+@@ -1,6 +1,7 @@
+ import Foundation
+ import logging
+ import StarCppBridge
++import StarCpp
+ 
+ 
+ public let imageCache = ImageCache()
+@@ -66,13 +67,17 @@ public actor ImageCache {
+         return (cacheHits, cacheMisses, imageSizeToCountMap)
+     }
+     
+-    public func loadImage(filename: String) async -> PixelatedImage? {
++    public func loadImage(filename: String, file: String = #fileID,
++                          line: Int = #line) async -> PixelatedImage? {
++        let ioEntry = "cache:\(file):\(line)"
+ 
+         // 1️⃣ Weak cache hit
+         if let box = cache[filename],
+            let mat = box.value {
+ 
+             cacheHits += 1
++            let now = star_io_now()
++            star_io_event("hit", "cache", filename, 0, now, now)
+             return PixelatedImage(mat: mat)
+         }
+ 
+@@ -97,14 +102,19 @@ public actor ImageCache {
+         // rather than a cooperative-pool thread (a decode blocks for as long as the disk
+         // takes — 0.5s cold for 196MB, minutes on a saturated drive).
+         let size = DecodedFrameStore.fileSize(filename)
++        let ioOp = IOTag.op
+         let task: Task<MatWrapper?, Never> =
+           Task.detached(priority: .userInitiated) { [filename] in
+               // nil too when cancelled while waiting for a stream: nothing is read
++              await IOTag.$op.withValue(ioOp) {
+               try? await IOWork.runUnlessCancelled(path: filename, bytes: size) { () -> MatWrapper? in
+-                  if let mat = MatWrapper.load(fromFilename: filename),
++                  star_io_set_entry(ioEntry)
++                  defer { star_io_set_entry(nil) }
++                  return if let mat = MatWrapper.load(fromFilename: filename),
+                      !mat.isEmpty { mat }
+                   else { nil }
+               }
++              }
+           }
+ 
+         let load = SharedLoad(task)
+diff --git a/StarCore/Sources/StarCore/MemoryMonitor.swift b/StarCore/Sources/StarCore/MemoryMonitor.swift
+index 50f12dfa8..b83163cb2 100644
+--- a/StarCore/Sources/StarCore/MemoryMonitor.swift
++++ b/StarCore/Sources/StarCore/MemoryMonitor.swift
+@@ -1,4 +1,5 @@
+ import Foundation
++import StarCpp
+ import StarCoreC
+ import StarCppBridge
+ import logging
+@@ -552,6 +553,7 @@ public actor MemoryMonitor {
+         let id = nextWaiterId
+         nextWaiterId += 1
+         let deadline = Date().addingTimeInterval(maxWaitTime)
++        let ioAsked = star_io_now()
+         let granted = await withTaskCancellationHandler {
+             await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                 waiters.append(Waiter(
+@@ -566,6 +568,8 @@ public actor MemoryMonitor {
+             Task { await self.cancelWaiter(id: id) }
+         }
+ 
++        star_io_event("mem.wait", IOTag.op, "", bytes, ioAsked, star_io_now())
++
+         if !granted {
+             // Cancelled while parked: nothing was booked, so the ledger is untouched.
+             Log.i("MemoryMonitor: reservation of \(bytes / (1024*1024))MB cancelled while waiting")
+diff --git a/StarCore/Sources/StarCore/NativeWork.swift b/StarCore/Sources/StarCore/NativeWork.swift
+index be24856cc..7f139d205 100644
+--- a/StarCore/Sources/StarCore/NativeWork.swift
++++ b/StarCore/Sources/StarCore/NativeWork.swift
+@@ -1,5 +1,11 @@
+ import Foundation
+ import logging
++import StarCpp
++
++/// Measurement only: the frame-graph op a task runs under, for the I/O event log.
++public enum IOTag {
++    @TaskLocal public static var op: String = ""
++}
+ 
+ /// Runs blocking native work — OpenCV, and the C++ bridge generally — off
+ /// Swift's cooperative thread pool.
+@@ -92,9 +98,10 @@ public enum NativeWork {
+         await gate.acquireIgnoringCancellation()
+         defer { gate.release() }
+         let itemQoS = currentQoS
++        let ioOp = IOTag.op
+         return await withCheckedContinuation { continuation in
+             queue.async(qos: itemQoS, flags: .enforceQoS) {
+-                continuation.resume(returning: busy.measure(work))
++                continuation.resume(returning: busy.measure(op: ioOp, work))
+             }
+         }
+     }
+@@ -114,9 +121,10 @@ public enum NativeWork {
+         guard await gate.acquire() else { throw CancellationError() }
+         defer { gate.release() }
+         let itemQoS = currentQoS
++        let ioOp = IOTag.op
+         return try await withCheckedThrowingContinuation { continuation in
+             queue.async(qos: itemQoS, flags: .enforceQoS) {
+-                do { continuation.resume(returning: try busy.measure(work)) }
++                do { continuation.resume(returning: try busy.measure(op: ioOp, work)) }
+                 catch { continuation.resume(throwing: error) }
+             }
+         }
+@@ -132,7 +140,13 @@ final class BusyClock: @unchecked Sendable {
+ 
+     var seconds: Double { Double(lock.withLock { nanoseconds }) / 1_000_000_000 }
+ 
+-    func measure<T>(_ work: () throws -> T) rethrows -> T {
++    func measure<T>(op: String = "", _ work: () throws -> T) rethrows -> T {
++        star_io_set_op(op)
++        let ioStart = star_io_now()
++        defer {
++            star_io_event("cpu", "", "", 0, ioStart, star_io_now())
++            star_io_set_op(nil)
++        }
+         let start = DispatchTime.now().uptimeNanoseconds
+         defer {
+             let used = DispatchTime.now().uptimeNanoseconds - start
+diff --git a/StarCore/Sources/StarCore/PixelatedImage.swift b/StarCore/Sources/StarCore/PixelatedImage.swift
+index 515a02694..6ef913f7a 100644
+--- a/StarCore/Sources/StarCore/PixelatedImage.swift
++++ b/StarCore/Sources/StarCore/PixelatedImage.swift
+@@ -12,6 +12,7 @@ You should have received a copy of the GNU General Public License along with sta
+ 
+ import Foundation
+ import StarCppBridge
++import StarCpp
+ import logging
+ #if canImport(CoreGraphics)
+ import CoreGraphics
+@@ -147,10 +148,12 @@ public final class PixelatedImage: Sendable {
+ 
+     public var byteCount: Int { imageData.byteCount }
+         
+-    public convenience init?(filename: String) {
+-        if FileManager.default.fileExists(atPath: filename),
+-           let wrapper = MatWrapper.load(fromFilename: filename)
+-        {
++    public convenience init?(filename: String, ioFile: String = #fileID, ioLine: Int = #line) {
++        star_io_set_entry("file:\(ioFile):\(ioLine)")
++        let loaded = FileManager.default.fileExists(atPath: filename)
++          ? MatWrapper.load(fromFilename: filename) : nil
++        star_io_set_entry(nil)
++        if let wrapper = loaded {
+             self.init(mat: wrapper)
+         } else {
+             return nil
+diff --git a/StarCpp/Sources/StarCpp/MatWrapper.cpp b/StarCpp/Sources/StarCpp/MatWrapper.cpp
+index 59125c89b..150b10cc9 100644
+--- a/StarCpp/Sources/StarCpp/MatWrapper.cpp
++++ b/StarCpp/Sources/StarCpp/MatWrapper.cpp
+@@ -1,4 +1,5 @@
+ // MatWrapper.cpp — Pure C++ implementation of MatWrapper C API
++#include "StarIO.h"
+ #include "MatWrapper.h"
+ #include "MatWrapperImpl.hpp"
+ #include "logging_impl.hpp"
+@@ -392,13 +393,18 @@ bool mat_wrapper_tiff_is_fast_readable(const char *filename) {
+ MatWrapperRef mat_wrapper_load(const char *filename) {
+     try {
+         cv::Mat img;
++        const uint64_t ioStart = star_io_now();
+         const TiffDirectLayout direct = tiffProbeDirect(filename);
+         if (direct.usable) {
+             img = tiffReadDirect(filename, direct);
+             if (img.empty())
+                 Log_w("direct TIFF read of %s came up short, falling back", filename);
+         }
++        const bool usedDirect = !img.empty();
+         if (img.empty()) img = cv::imread(std::string(filename), cv::IMREAD_UNCHANGED);
++        star_io_event("decode", usedDirect ? "direct" : "imread", filename,
++                      img.empty() ? 0 : (uint64_t)(img.total() * img.elemSize()),
++                      ioStart, star_io_now());
+         if (img.empty()) {
+             Log_w("Failed to load image from filename %s", filename);
+             return nullptr;
+@@ -610,6 +616,9 @@ static bool writeMatAtomically(const cv::Mat &mat, const std::string &fname,
+     // extension, an encoder that could not be initialised), so the return value has to
+     // be checked as well as the exception caught. A full disk usually throws, but not
+     // always — and either way the caller has to be told.
++    const uint64_t ioStart = star_io_now();
++    const char *ioCompression = (params.size() >= 2 && params[0] == cv::IMWRITE_TIFF_COMPRESSION
++                                 && params[1] == 1) ? "uncompressed" : "default";
+     if (!cv::imwrite(tmp, mat, params)) {
+         Log_e("%s: imwrite failed for %s", logLabel, fname.c_str());
+         std::error_code ignored;
+@@ -617,6 +626,10 @@ static bool writeMatAtomically(const cv::Mat &mat, const std::string &fname,
+         return false;
+     }
+ 
++    star_io_event("write.encode", ioCompression, fname.c_str(),
++                  (uint64_t)(mat.total() * mat.elemSize()), ioStart, star_io_now());
++    const uint64_t ioFlush = star_io_now();
++
+     // `durable == false` is for cache files that are recomputed when missing or
+     // unreadable: the rename below is still atomic, so a reader never sees a torn file,
+     // and after a crash an unflushed one fails to decode and is rebuilt.  Skipping the
+@@ -659,6 +672,7 @@ static bool writeMatAtomically(const cv::Mat &mat, const std::string &fname,
+         std::filesystem::remove(tmp, ignored);
+         return false;
+     }
++    star_io_event("write.flush", durable ? "fsync" : "nofsync", fname.c_str(), 0, ioFlush, star_io_now());
+     return true;
+ }
+ 
+diff --git a/StarCpp/Sources/StarCpp/StarIO.cpp b/StarCpp/Sources/StarCpp/StarIO.cpp
+new file mode 100644
+index 000000000..f2c935807
+--- /dev/null
++++ b/StarCpp/Sources/StarCpp/StarIO.cpp
+@@ -0,0 +1,71 @@
++#include "StarIO.h"
++#include <chrono>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <mutex>
++#include <string>
++#include <thread>
++#include <pthread.h>
++
++namespace {
++std::mutex lock_;
++FILE *out_ = nullptr;
++bool opened_ = false;
++thread_local std::string op_;
++thread_local std::string entry_;
++
++FILE *out() {
++    if (!opened_) {
++        opened_ = true;
++        const char *p = std::getenv("STAR_IO_OUT");
++        if (p) out_ = std::fopen(p, "w");
++        if (out_) std::atexit([] { std::fflush(out_); });
++    }
++    return out_;
++}
++}
++
++extern "C" uint64_t star_io_now(void) {
++    return (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(
++      std::chrono::steady_clock::now().time_since_epoch()).count();
++}
++
++extern "C" void star_io_set_op(const char *op) { op_ = op ? op : ""; }
++extern "C" void star_io_set_entry(const char *entry) { entry_ = entry ? entry : ""; }
++
++extern "C" void star_io_event(const char *kind, const char *detail, const char *path,
++                              uint64_t bytes, uint64_t t0, uint64_t t1) {
++    uint64_t thread = 0;
++    pthread_threadid_np(nullptr, &thread);
++    std::lock_guard<std::mutex> guard(lock_);
++    FILE *f = out();
++    if (!f) return;
++    std::fprintf(f, "%s\t%s\t%s\t%s\t%llu\t%llu\t%llu\t%llu\t%s\n",
++                 kind, detail ? detail : "", op_.c_str(), entry_.c_str(),
++                 (unsigned long long)thread, (unsigned long long)bytes,
++                 (unsigned long long)t0, (unsigned long long)t1, path ? path : "");
++}
++
++extern "C" void star_io_throttle(const char *path, uint64_t bytes) {
++    static const char *rate = std::getenv("STAR_IO_THROTTLE_MBPS");
++    static const char *prefix = std::getenv("STAR_IO_THROTTLE_PREFIX");
++    if (!rate || !path || bytes == 0) return;
++    if (prefix && std::strncmp(path, prefix, std::strlen(prefix)) != 0) return;
++    const double mbps = std::atof(rate);
++    if (mbps <= 0) return;
++    static std::mutex m;
++    static uint64_t free_at = 0;
++    uint64_t until;
++    {
++        std::lock_guard<std::mutex> guard(m);
++        const uint64_t now = star_io_now();
++        free_at = (free_at > now ? free_at : now) + (uint64_t)((double)bytes / (mbps * 1e6) * 1e9);
++        until = free_at;
++    }
++    const uint64_t now = star_io_now();
++    if (until > now) {
++        std::this_thread::sleep_for(std::chrono::nanoseconds(until - now));
++        star_io_event("throttle", "", path, bytes, now, star_io_now());
++    }
++}
+diff --git a/StarCpp/Sources/StarCpp/include/StarIO.h b/StarCpp/Sources/StarCpp/include/StarIO.h
+new file mode 100644
+index 000000000..b42a5c80e
+--- /dev/null
++++ b/StarCpp/Sources/StarCpp/include/StarIO.h
+@@ -0,0 +1,20 @@
++// Measurement only (scripts/profile/io_instrumentation.patch): I/O event log, TSV to $STAR_IO_OUT.
++#ifndef STAR_IO_H
++#define STAR_IO_H
++#include <stdint.h>
++#ifdef __cplusplus
++extern "C" {
++#endif
++uint64_t star_io_now(void);
++// kind, detail, path, bytes, start, end.  The thread's op and entry tags are added.
++void star_io_event(const char *kind, const char *detail, const char *path,
++                   uint64_t bytes, uint64_t t0, uint64_t t1);
++void star_io_set_op(const char *op);        // thread-local; NULL clears
++void star_io_set_entry(const char *entry);  // thread-local; NULL clears
++// $STAR_IO_THROTTLE_MBPS: sleeps so that paths under $STAR_IO_THROTTLE_PREFIX move no faster
++// than that, over all threads together (a slower device, shared).
++void star_io_throttle(const char *path, uint64_t bytes);
++#ifdef __cplusplus
++}
++#endif
++#endif
