@@ -9,6 +9,8 @@ import collections, datetime, glob, json, os, re, sys
 IDLE = re.compile(r"psynch|mach_msg|workq_kernreturn|ulock_wait|semaphore_(timed)?wait|semwait|"
                   r"kevent|__select|__wait4|sigsuspend|__read_nocancel|__workq|swtch_pri|"
                   r"cthread_yield|__accept|__recvfrom|start_wqthread")
+# The file calls, matched against the symbol alone. A sample counts a thread blocked in one as busy.
+FILE_IO = re.compile(r"(__)?(pread|pwrite|read|write|open|close|fsync|lseek|rename|getattrlist)(_nocancel)?$")
 ALLOC = re.compile(r"malloc|_free|^free|calloc|memalign|fastMalloc|fastFree|madvise|_xzm|szone|"
                    r"nanov2|mmap|munmap|bzero|vm_allocate|vm_deallocate")
 # Matched against the whole line of a frame (symbol and source file): a bare "akaze" would also
@@ -202,6 +204,12 @@ def report(arm_dir):
     out += "\nCPU samples (%d files; idle waits excluded), top 30 by self time:\n\n" % len(files)
     out += table(["%", "samples", "symbol"],
                  [["%.1f" % (100.0 * n / total), n, s[:110]] for s, n in self_all.most_common(30)])
+    files_total = sum(n for s, n in self_all.items() if FILE_IO.match(s))
+    rest = collections.Counter({s: n for s, n in self_all.items() if not FILE_IO.match(s)})
+    out += ("\nFile I/O calls are %.0f%% of the samples above. Top 30 of the rest, as shares of the rest:\n\n"
+            % (100.0 * files_total / total))
+    out += table(["%", "symbol"], [["%.1f" % (100.0 * n / max(1, total - files_total)), s[:110]]
+                                   for s, n in rest.most_common(30)])
     for phase, counter in sorted(by_phase.items()):
         subtotal = sum(counter.values()) or 1
         out += "\nTop 12, %s:\n\n" % phase

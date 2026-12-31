@@ -8,8 +8,8 @@ waiting for memory, and spent its busy threads reading, decoding and writing TIF
 
 | held ticket | verdict | the number behind it |
 |---|---|---|
-| 1. Release the CPU slot while waiting for the GPU | **Drop** | At Light on the fixed sequence, everything that asked for a CPU slot waited 0.94 s in total in an 1128 s run (0.1%). |
-| 2. Run AKAZE's CPU steps in parallel | **Do it, at low priority** | 80 s of single-threaded work over 200 moving-camera frames: about 12 s of a 688 s run (1.8%) saved. Nothing on a fixed camera. |
+| 1. Release the CPU slot while waiting for the GPU | **Drop** | Worst case, moving camera at Light: 99.7 s of waiting for a CPU slot, summed over waiters, and a ceiling of 3.4% of the run. Fixed camera at Light: 0.94 s in an 1128 s run. |
+| 2. Run AKAZE's CPU steps in parallel | **Do it, at low priority** | 76 s of single-threaded work over 200 moving-camera frames: about 12 s of a 688 s run (1.8%) saved. Nothing on a fixed camera. |
 | 3. Port the exact median, warp, coverage and band merge to arm64 | **Drop** | With the default GPU merge these kernels do not run (at most 0.27 s in any GPU arm), cloud-aware merge included. |
 
 Ranking by the saving expected, as a share of run time:
@@ -59,7 +59,7 @@ waiting is summed over concurrent waiters and is not wall time.
 
 Moving, default, 200 frames: determinant 55.2 s (202 ms at best per frame), extrema 14.3 s,
 descriptors 4.8 s, subpixel 1.4 s and orientation 0.8 s, 76 s in all (77 to 80 s in the other Full
-arms). `findScaleSpaceExtrema` is the first symbol in the samples that is not I/O or image coding.
+arms).
 At four times faster these steps give back about 60 op-seconds, 12 s of wall at 4.9 ops at once.
 The saving is small; it is worth it because the cores are idle, the change is contained and OpenCV's
 own loops show the shape. A fixed-camera sequence runs no AKAZE and gains nothing. At Light the
@@ -100,7 +100,7 @@ GPU merge off pays this cost on Apple silicon.
 - **Samples are thread samples, not CPU time.** `sample` sees a thread blocked in `pread` or `write`
   like a running one; waits on locks and queues are left out. The shares under "Samples by symbol"
   set aside the file calls (`pread`, `pwrite`, `read`, `write`, `open`, `close`, `fsync`, `lseek`,
-  `rename`, `getattrlist`). `_platform_memmove` on the moving sequence is almost all `PackBitsDecode` (those frames are
+  `rename`, `getattrlist`); `analyze.py` prints both. `_platform_memmove` on the moving sequence is almost all `PackBitsDecode` (those frames are
   compressed; the fixed ones are not).
 - The work folder was on a volume mounted at `/Volumes/rp-dev`, whose type was not recorded.
 - One run per arm. Timer minima are the min-of-K of each function on real frames.
@@ -154,12 +154,22 @@ bash scripts/profile/profile.sh --static ~/star-profile-input/static --moving ~/
     --gpu-merge-allowed --work ~/star-profile-work --out ~/star-profile-out
 ```
 
-`--out` must be new or empty. The script builds the instrumented cli in a scratch worktree
+`--out` must not exist yet. The script builds the instrumented cli in a scratch worktree
 (`.build/profile-worktree`), runs the eight arms and writes `summary.md` into the results folder;
-`python3 scripts/profile/analyze.py <results>` writes it again. Remove that worktree
+`python3 scripts/profile/analyze.py ~/star-profile-out` writes it again. The "Samples by symbol"
+shares come from the current `analyze.py`, not the measured commit's: after the run, `git checkout -`
+and run that command. Remove the worktree
 (`git worktree remove --force .build/profile-worktree`) after changing commit, so that it is rebuilt.
-To check the scripts on a machine that must not run the GPU merge, call
-`scripts/profile/profile_run.py --smoke --frames 6 --star <built cli>` with any small sequences.
+To check the scripts on an Apple silicon machine that must not run the GPU merge, run them on the CPU
+alone, on 6 frames of each input folder made above:
+
+```sh
+bash .mason/scripts/link-artifacts.sh
+mason run --needs compile -- swift build -c release --package-path cli
+python3 scripts/profile/profile_run.py --smoke --frames 6 --star "$PWD/cli/.build/release/star" \
+    --static ~/star-profile-input/static --moving ~/star-profile-input/moving \
+    --work ~/star-profile-smoke-work --out ~/star-profile-smoke-out
+```
 
 The raw results of the run reported here (logs, samples, timers, `summary.md` with the full symbol
 tables) are in `/mammoth/star_profile/t4555`.
