@@ -281,7 +281,7 @@ uploads cannot be decided. Each submission:
 | `precision`, `tags`, `notes`, `import_problems` | the submitted values; `precision` is null when unreviewed |
 | `findings` | `{lines, duplicate_of, first_fit}`; each `first_fit` record also has `text` and `bad` (over the nightly's thresholds) |
 | `frames[]` | `{name, file, index, role}` |
-| `masks[]` | `{file, applies_to, picture, precision, tags}`: the values it would be accepted with (`precision` `""` when none); `picture` is a name in `review/`, or `""` |
+| `masks[]` | `{file, applies_to, picture, precision, tags}`: the values it would be accepted with (`precision` `""` when none); `picture` is a name in `review/`, or `""`. `revised: true` when `masks-submitted/` has a copy of the mask as submitted |
 | `interaction[]` | `{frame, method, star_version, band, first_mask}`; `band` may be null |
 | `issue`, `issue_url`, `state` | null for a local draft |
 | `camera`, `owner_notes` | from the catalogue, below |
@@ -296,6 +296,18 @@ frame") and prints `{"ok", "message", "output"}`; it exits 1 when not `ok`. A su
 touches GitHub: accept runs `ingest accept` against a scratch manifest and files the landing task as above, reject
 runs `ingest reject <id> --reason "rejected in review"`. Both hold the drain's lock, waiting up to 30 minutes for a
 pass that has it; so does the pass after an upload's decision (`drain.py --wait 1800`).
+
+### Correcting a mask from another program
+
+```
+python3 horizon_corpus/review.py revise --json < request.json
+```
+
+`revise` reads `{"id", "mask": "masks/<name>", "from": "<absolute path of an image>"}` or `{"id", "mask", "revert":
+true}` and runs `ingest revise-mask` under the drain's lock. It prints `{"ok", "message", "output"}` and, when `ok`,
+`submission`, the fresh `list` entry; it exits 1 when not `ok`. An upload is refused while its draft release is still
+on GitHub (every drain pass would then find the folder different from the release) and when GitHub cannot be reached.
+A local draft never asks GitHub.
 
 ### The corpus as JSON
 

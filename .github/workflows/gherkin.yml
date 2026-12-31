@@ -130,6 +130,39 @@ jobs:
       - name: Fail on an expired quarantine entry
         run: python3 gherkin/check-quarantine.py --fail-expired
 
+  # ─── Did our own Mac already prove the macOS features of this commit? ─────────
+  # GitHub's macOS runners can be missing for hours. gherkin/mac_local.py then runs every macOS feature on our own Mac and posts the
+  # commit status `gherkin-mac-local`; rerun_unacquired.py reruns this job, and with `proved` true the macOS jobs that depend on it
+  # are skipped. True only for a full run dispatched on develop (the condition of quarantine-expiry) with the owner's success as the
+  # newest such status; false in every other case and on any error, and the step still succeeds. See gherkin/README.md.
+  mac-proof:
+    name: macOS features proved on our Mac
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: read
+    outputs:
+      proved: ${{ steps.p.outputs.proved }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        continue-on-error: true
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - id: p
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FULL: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop' && !inputs.smoke && !inputs.features }}
+        run: |
+          proved=false
+          if [ "$FULL" = true ]; then
+            out=$(python3 .github/scripts/rerun_unacquired.py --repo "$GITHUB_REPOSITORY" --mac-proof "$GITHUB_SHA") || out=false
+            if [ "$out" = true ]; then proved=true; fi
+          fi
+          echo "proved=$proved"
+          echo "proved=$proved" >> "$GITHUB_OUTPUT"
+
   # ─── The matrix: which features each client runs, in which shards ────────────
   # From the generated lists, optionally narrowed by the workflow_dispatch `features` input, dealt into shards: one matrix entry per job,
   #   {name, label, features (space separated), count, minutes, tests (swift test names), trail, validator}
@@ -1024,10 +1057,11 @@ jobs:
     # The full matrix only (nightly, push to main, by hand): smoke mode builds and runs everything in `smoke-macos` above.  It waits for the
     # Linux legs, but runs the macOS legs whatever they did: its point is a complete picture per platform.  `!cancelled()` stops a skipped
     # Linux job from skipping this one with it.
-    needs: [features, opencv-macos, generate-check, cli-linux, desktop-linux]
+    needs: [mac-proof, features, opencv-macos, generate-check, cli-linux, desktop-linux]
     # in 'gui' mode only mac-gui runs after this job, so the cli and desktop features neither start it nor add to what it builds
     if: >-
       ${{ !cancelled()
+      && needs.mac-proof.outputs.proved != 'true'
       && needs.features.result == 'success'
       && needs.opencv-macos.result == 'success'
       && (needs.features.outputs.macgui != '[]' || (inputs.macos != 'gui' && (needs.features.outputs.cli != '[]' || needs.features.outputs.desktop != '[]')))
@@ -1249,7 +1283,8 @@ jobs:
       platforms: linux
 
   ffmpeg-macos:
-    if: inputs.macos != 'skip'
+    needs: mac-proof
+    if: inputs.macos != 'skip' && needs.mac-proof.outputs.proved != 'true'
     uses: ./.github/workflows/ffmpeg-gpu.yml
     with:
       platforms: macos
@@ -1272,7 +1307,8 @@ jobs:
 
   opencv-macos:
     name: OpenCV (macos)
-    if: inputs.macos != 'skip'
+    needs: mac-proof
+    if: inputs.macos != 'skip' && needs.mac-proof.outputs.proved != 'true'
     permissions:
       contents: write
     uses: ./.github/workflows/opencv.yml

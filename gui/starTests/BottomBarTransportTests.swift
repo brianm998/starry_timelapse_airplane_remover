@@ -28,11 +28,12 @@ final class BottomBarTransportTests: XCTestCase {
         let window: OffDisplayWindow
         let host: NSHostingView<AnyView>
 
-        @MainActor init(_ view: some View, _ model: ImageSequenceViewModel) {
+        @MainActor init(_ view: some View, _ model: ImageSequenceViewModel, scale: CGFloat? = nil) {
             self.host = NSHostingView(rootView: AnyView(view.environment(model)))
             self.window = OffDisplayWindow(contentRect: OffDisplayWindow.farAway, styleMask: [.titled, .closable],
                                            backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
+            window.pinnedScale = scale
             window.contentView = host
             window.setContentSize(NSSize(width: 600, height: BottomBarRow.height))
             window.orderFront(nil)
@@ -165,14 +166,18 @@ final class BottomBarTransportTests: XCTestCase {
         }
     }
 
+    /// The row's width depends on the display's scale: on a 1x display the symbols' fractional widths round up to whole
+    /// points, 2 pt wider than on a 2x one.  Both are measured whatever this Mac's own display is.
     func testTheTransportIsNoWiderThanTheLevelFunctionSays() {
-        for level in BottomBarLevel.allCases {
-            let hosted = Hosted(Transport(level: level), model())
-            defer { hosted.close() }
-            let width = hosted.host.fittingSize.width
-            XCTAssertLessThanOrEqual(width, BottomBarContent.transportWidth(level), "\(level)")
-            // and it is that width, not a generous guess
-            XCTAssertEqual(width, BottomBarContent.transportWidth(level), accuracy: 2, "\(level)")
+        for scale: CGFloat in [1, 2] {
+            for level in BottomBarLevel.allCases {
+                let hosted = Hosted(Transport(level: level), model(), scale: scale)
+                defer { hosted.close() }
+                let width = hosted.host.fittingSize.width
+                XCTAssertLessThanOrEqual(width, BottomBarContent.transportWidth(level), "\(level) at \(scale)x")
+                // and it is that width, not a generous guess
+                XCTAssertEqual(width, BottomBarContent.transportWidth(level), accuracy: 2, "\(level) at \(scale)x")
+            }
         }
     }
 }

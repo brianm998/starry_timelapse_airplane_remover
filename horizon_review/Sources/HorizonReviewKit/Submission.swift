@@ -19,10 +19,12 @@ public struct Submission: Identifiable, Equatable, Sendable {
     /// The values it would be accepted with; the precision is "" when there is none.
     public var precision: String?
     public var tags: [String]?
+    /// `masks-submitted/` holds the mask as submitted: it has been edited.
+    public var revised: Bool?
 
     enum CodingKeys: String, CodingKey {
       case appliesTo = "applies_to"
-      case file, precision, tags
+      case file, precision, tags, revised
     }
   }
 
@@ -71,6 +73,8 @@ public struct Submission: Identifiable, Equatable, Sendable {
   public var issueURL: String?
   public var canDecide = false
   public var whyNot: String?
+  /// How many times the app has saved one of the masks; not part of the listing.
+  public var maskRevision = 0
 
   public var isUpload: Bool { origin == "github" }
 
@@ -91,6 +95,10 @@ public struct Submission: Identifiable, Equatable, Sendable {
   public var resolution: String? {
     guard let width, let height else { return nil }
     return "\(width)×\(height)"
+  }
+
+  public func isRevised(mask path: String) -> Bool {
+    masks.contains { $0.file == path && $0.revised == true }
   }
 
   /// The issue on GitHub, only for an upload and only at an https github.com address.
@@ -120,7 +128,8 @@ public struct Submission: Identifiable, Equatable, Sendable {
                         frame: FolderFile(folder: folder, path: frame.file),
                         mask: file(mask?.file),
                         firstMask: file(records.lazy.compactMap(\.firstMask).first),
-                        band: file(records.lazy.compactMap(\.band).first))
+                        band: file(records.lazy.compactMap(\.band).first),
+                        revision: maskRevision)
     }
   }
 }

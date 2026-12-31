@@ -16,7 +16,7 @@ private final class Answers {
 @MainActor
 final class MaskEditStateTests: XCTestCase {
   private let folder = URL(filePath: "/nowhere")
-  private let store = MaskEditStore(enabled: true)
+  private let store = MaskEditStore()
 
   private func item(_ path: String, mask: Bool = true) -> ViewerItem {
     ViewerItem(id: path, name: path, frame: FolderFile(folder: folder, path: path),
@@ -151,7 +151,7 @@ final class MaskEditStateTests: XCTestCase {
     runner.release()
   }
 
-  func testNoEditingWithoutAContextAMaskOrTheSwitch() async {
+  func testNoEditingWithoutAContextOrAMask() async {
     let corpus = ViewerModel(source: FakeSource())
     corpus.show([item("f-400x320")], selection: nil)
     await corpus.idle()
@@ -163,10 +163,6 @@ final class MaskEditStateTests: XCTestCase {
     XCTAssertEqual(bare.editBlocked, "This frame has no mask")
     bare.beginEditing()
     XCTAssertFalse(bare.isEditing)
-
-    XCTAssertFalse(MaskEditStore.isEnabled, "off until edits can be saved")
-    XCTAssertFalse(MaskEditStore().enabled)
-    XCTAssertNil(MaskEditStore().open("a", "f", refusal: nil) { MaskImage(width: 1, height: 1, pixels: [0]) })
   }
 
   func testSteppingDuringAStrokeKeepsItAndADecisionThatSucceedsDiscards() async {
@@ -324,7 +320,7 @@ final class MaskEditStateTests: XCTestCase {
     model.pointerDown(at: model.transform.viewPoint(fromImage: CGPoint(x: 60, y: 100)), option: false)
     model.pointerDragged(to: model.transform.viewPoint(fromImage: CGPoint(x: 240, y: 140)), option: false)
     model.pointerUp()
-    XCTAssertTrue(store.isEdited("a", "a"))
+    XCTAssertTrue(store.isEdited("a", "m.tif"))
     try await Task.sleep(for: .milliseconds(300))
     host.layoutSubtreeIfNeeded()
     let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))

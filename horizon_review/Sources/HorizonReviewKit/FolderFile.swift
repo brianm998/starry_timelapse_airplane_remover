@@ -37,6 +37,7 @@ public struct FolderFile: Hashable, Sendable {
     let size: Int
     /// Nanoseconds since 1970.
     let modified: Int
+    let inode: UInt64
   }
 
   /// The real file, which is inside the real folder. Touches the file system: never call on the main thread.
@@ -61,7 +62,8 @@ public struct FolderFile: Hashable, Sendable {
 
     return Resolved(url: URL(filePath: full),
                     size: Int(info.st_size),
-                    modified: Int(info.st_mtimespec.tv_sec) * 1_000_000_000 + Int(info.st_mtimespec.tv_nsec))
+                    modified: Int(info.st_mtimespec.tv_sec) * 1_000_000_000 + Int(info.st_mtimespec.tv_nsec),
+                    inode: UInt64(info.st_ino))
   }
 
   private static func realPath(_ path: String) -> String? {
