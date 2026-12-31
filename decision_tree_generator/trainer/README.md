@@ -73,6 +73,10 @@ Parity file: `{ "rows": [[values in declaration order, all features or the first
 `overlap_table.py` builds a labelled table of 1.0 blobs: each blob a run found is labelled `remove` when it
 covers pixels of a 0.7.0 labelled-remove blob (source `overlap-remove`), `keep` when it covers only labelled-keep
 pixels (`overlap-keep`), and is left out when it covers nothing (`--include-unlabelled` keeps it as source `none`,
-label 0). It prints counts per sequence, label and source and the labelled removals no 1.0 blob touches. Train
+label 0), `--include-trashed` also labels the blobs in `dust.bin`. It prints counts per sequence, label and source and the labelled removals no 1.0 blob touches. Train
 with `train.py --table`; `score_models.py` scores the first models on the same rows and lists the 12 to 22 px
 blobs. Pytest: `tests/test_overlap_table.py`.
+
+`compare_forests.py` puts the forests that ran and the refit's held-out predictions side by side on those rows
+(precision and recall per sequence, mean and pooled). `scripts/exit/s4760-manual.sh` runs the whole refit on the four
+labelled sequences, from frames to the removal gate.
