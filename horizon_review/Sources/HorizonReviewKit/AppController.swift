@@ -13,6 +13,8 @@ public final class AppController {
   public let settings: AppSettings
   public let submissions: SubmissionStore
   public let decisions: DecisionQueue
+  /// The mask edits not yet saved.
+  public let maskEdits = MaskEditStore()
   /// The frames and masks every screen shows.
   public let images = FrameImageLoader()
   /// The Corpus section; nothing is read until it is first shown.
@@ -47,6 +49,7 @@ public final class AppController {
     decisions.succeeded = { [weak self] id in
       guard let self else { return }
       submissions.remove(id)
+      maskEdits.discard(submission: id)
       Task {
         await self.scan()
         await self.submissions.refresh()

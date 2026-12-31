@@ -74,6 +74,13 @@ final class OffDisplayWindow: NSWindow {
     }
 }
 
+extension RunLoop {
+    /// Lets SwiftUI deliver the updates a hosted view has pending.  It sleeps the whole interval, and the bar's layout tests
+    /// wait hundreds of times over (every language, mode and level), so the interval is short: at 0.2 s it was most of the
+    /// suite's run time.
+    @MainActor func runOneTurn() { run(until: Date().addingTimeInterval(0.02)) }
+}
+
 extension XCTestCase {
     /// A model over three small frames on disk, and the directory to remove afterwards.
     @MainActor

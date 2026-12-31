@@ -51,10 +51,10 @@ public enum SequenceOwnership {
     }
 
     /// Who an owner says it is.  Kept apart from the lock file, which on Windows nobody else can read.
+    /// No host name: `ProcessInfo.hostName` looks it up on the network, which can hold up opening a sequence for half a minute.
     struct Record: Codable {
         var client: String
         var pid: Int32
-        var host: String
         var startedAt: Date
     }
 
@@ -168,8 +168,7 @@ public enum SequenceOwnership {
                 lock.release()
                 continue
             }
-            let record = Record(client: client.rawValue, pid: ProcessInfo.processInfo.processIdentifier,
-                                host: ProcessInfo.processInfo.hostName, startedAt: Date())
+            let record = Record(client: client.rawValue, pid: ProcessInfo.processInfo.processIdentifier, startedAt: Date())
             if let data = try? JSONEncoder().encode(record) {
                 try? data.write(to: URL(fileURLWithPath: "\(owners)/\(id).json"), options: .atomic)
             }

@@ -11,6 +11,7 @@ struct IncomingView: View {
   let source: any ViewerImageSource
   /// Shows a corpus sample, by its id.
   var showSample: ((String) -> Void)?
+  var edits: MaskEditStore?
   /// The cameras to suggest, and the listing that brings more of them.
   var cameras: () -> [String] = { [] }
   var loadCameras: () async -> Void = {}
@@ -40,7 +41,7 @@ struct IncomingView: View {
           Group {
             if let submission = store.selected {
               SubmissionDetailView(submission: submission, source: source,
-                                   decisions: .init(model: model, store: store, queue: queue),
+                                   decisions: .init(model: model, store: store, queue: queue, edits: edits),
                                    showSample: showSample, edits: store.edits, cameras: cameras())
                 .id(submission.id)
                 .task { await loadCameras() }
