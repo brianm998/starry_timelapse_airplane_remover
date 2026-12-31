@@ -8,6 +8,7 @@ public struct HorizonViewer: View {
   let items: [ViewerItem]
   @Binding var selection: String?
   let source: any ViewerImageSource
+  private var editing: MaskEditContext?
   @State private var model: ViewerModel
   @Environment(\.displayScale) private var displayScale
 
@@ -22,9 +23,17 @@ public struct HorizonViewer: View {
     _model = State(initialValue: model)
   }
 
+  /// The same viewer, able to edit the masks. Without this it is read only.
+  func maskEditing(_ context: MaskEditContext?) -> HorizonViewer {
+    var viewer = self
+    viewer.editing = context
+    return viewer
+  }
+
   public var body: some View {
     VStack(spacing: 0) {
       ViewerControls(model: model)
+      if model.canOfferEditing { MaskEditControls(model: model) }
       ForEach(model.warnings, id: \.self) { warning in
         Label(warning, systemImage: "exclamationmark.triangle")
           .foregroundStyle(.orange)
@@ -43,6 +52,7 @@ public struct HorizonViewer: View {
       }
       ThumbnailStrip(model: model, source: source)
     }
+    .onChange(of: editing?.refusal, initial: true) { model.setEditContext(editing) }
     .onChange(of: items, initial: true) { model.show(items, selection: selection) }
     .onChange(of: selection) { if let selection { model.select(selection) } }
     .onChange(of: model.selectedID) { if selection != model.selectedID { selection = model.selectedID } }
@@ -122,6 +132,45 @@ struct ViewerControls: View {
   }
 }
 
+/// "Edit mask", and once editing, the tools.
+struct MaskEditControls: View {
+  @Bindable var model: ViewerModel
+
+  var body: some View {
+    HStack {
+      if model.isEditing {
+        Picker("Tool", selection: $model.tool) {
+          ForEach(MaskTool.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .fixedSize()
+        Slider(value: $model.brushSize, in: ViewerModel.brushSizes) { Text("Size") }
+          .frame(maxWidth: 160)
+          .disabled(model.tool == .line)
+        let edit = model.currentEdit?.model
+        Button("Undo") { model.undo() }
+          .keyboardShortcut("z", modifiers: .command)
+          .disabled(edit?.canUndo != true)
+        Button("Redo") { model.redo() }
+          .keyboardShortcut("z", modifiers: [.command, .shift])
+          .disabled(edit?.canRedo != true)
+        Button("Revert to submitted") { model.revert() }
+          .disabled(edit?.isModified != true)
+        Button("Done") { model.endEditing() }
+      } else {
+        Button("Edit mask") { model.beginEditing() }
+          .disabled(model.editBlocked != nil)
+        if let reason = model.editBlocked {
+          Text(verbatim: reason).foregroundStyle(.secondary)
+        }
+      }
+      Spacer()
+    }
+    .padding(.horizontal, 8)
+    .padding(.bottom, 8)
+  }
+}
+
 struct ThumbnailStrip: View {
   let model: ViewerModel
   let source: any ViewerImageSource
@@ -131,7 +180,8 @@ struct ThumbnailStrip: View {
       ScrollView(.horizontal) {
         LazyHStack(spacing: 6) {
           ForEach(model.items) { item in
-            ThumbnailView(item: item, source: source, isSelected: item.id == model.selectedID)
+            ThumbnailView(item: item, source: source, isSelected: item.id == model.selectedID,
+                          isEdited: model.editContext.map { $0.store.isEdited($0.submission, item.id) } ?? false)
               .onTapGesture { model.select(item.id) }
               .id(item.id)
           }
@@ -148,6 +198,7 @@ struct ThumbnailView: View {
   let item: ViewerItem
   let source: any ViewerImageSource
   let isSelected: Bool
+  var isEdited = false
   @State private var image: CGImage?
   @State private var failed = false
 
@@ -163,6 +214,14 @@ struct ThumbnailView: View {
       }
       .frame(width: 120, height: 80)
       .border(isSelected ? Color.accentColor : .clear, width: 2)
+      .overlay(alignment: .topTrailing) {
+        if isEdited {
+          Image(systemName: "pencil.circle.fill")
+            .foregroundStyle(.white, .orange)
+            .padding(4)
+            .help("Unsaved mask edits")
+        }
+      }
       Text(item.name)
         .font(.caption)
         .lineLimit(1)

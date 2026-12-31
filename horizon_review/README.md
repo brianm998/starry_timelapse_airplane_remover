@@ -67,6 +67,24 @@ and a selection; it knows nothing about submissions or samples.
 - The drain is warned about when `reports/drain-status.json` says `ok: false` or is over three hours old.
 - "Check GitHub now" runs the main checkout's `horizon_corpus/drain.py` with its own notification off.
 
+## The mask editor
+
+Switched off (`MaskEditStore.isEnabled`) until the edits can be saved, so that nobody loses work in it.
+
+"Edit mask" above the viewer edits the selected frame's mask. Corpus samples and submissions with a queued decision
+cannot be edited.
+
+- **Sky brush**, **Ground brush**: round, sized in screen points, `[` and `]` change it, Option swaps the two while
+  held. **Line**: draw the horizon freehand; on release each column it crosses is sky above and ground below, the
+  last pass winning.
+- A drag is one undo step (Command-Z, Shift-Command-Z); "Revert to submitted" is one too. Pan with Space-drag or a
+  two-finger scroll. The submitted edge stays as a dashed line.
+- Unsaved edits are kept per submission and frame while the app runs, marked in the strip. They disable Approve, and
+  closing the window or quitting asks first. An approved or denied submission's edits are dropped.
+
+`MaskEditModel` (the pixels and the undo tiles, no view code), `MaskEditStore` (the unsaved edits), `ViewerEditing`
+(the gestures) and `EditLayer` (drawing, a tile at a time).
+
 ## Install
 
     horizon_review/install.sh

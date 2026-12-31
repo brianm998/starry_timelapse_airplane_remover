@@ -13,9 +13,17 @@ struct SubmissionDetailView: View {
   var showSample: ((String) -> Void)?
   @State private var frame: String?
 
+  private var editing: MaskEditContext? {
+    decisions.edits.map {
+      MaskEditContext(store: $0, submission: submission.id,
+                      refusal: MaskEditStore.refusal(submission.id, queue: decisions.queue))
+    }
+  }
+
   var body: some View {
     VStack(spacing: 0) {
       HorizonViewer(items: submission.viewerItems, selection: $frame, source: source)
+        .maskEditing(editing)
         .frame(minHeight: 240, maxHeight: .infinity)
       Divider()
       ScrollView {

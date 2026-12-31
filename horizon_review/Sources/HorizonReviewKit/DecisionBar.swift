@@ -56,9 +56,16 @@ struct DecisionContext {
   let model: AppModel
   let store: SubmissionStore
   let queue: DecisionQueue
+  var edits: MaskEditStore?
+
+  /// Why Approve is disabled: the form's reason, or mask edits that would be left behind.
+  func approveBlocked(_ submission: Submission, _ form: DecisionForm) -> String? {
+    form.approveBlocked(submission)
+      ?? (edits?.hasUnsaved(submission.id) == true ? MaskEditStore.approveBlocked : nil)
+  }
 
   func approve(_ submission: Submission, _ form: DecisionForm, seen: Task<String, any Error>? = nil) {
-    guard form.approveBlocked(submission) == nil else { return }
+    guard approveBlocked(submission, form) == nil else { return }
     decide(.approve, submission, form, seen: seen)
   }
 
@@ -145,10 +152,10 @@ struct DecisionBar: View {
       HStack {
         Button("Approve") { context.approve(submission, form, seen: seen) }
           .keyboardShortcut(.return, modifiers: .command)
-          .disabled(form.approveBlocked(submission) != nil)
+          .disabled(context.approveBlocked(submission, form) != nil)
         Button("Deny…", role: .destructive) { context.deny(submission, &form) }
           .disabled(!submission.canDecide)
-        if let reason = form.approveBlocked(submission) {
+        if let reason = context.approveBlocked(submission, form) {
           Text(verbatim: reason).foregroundStyle(.secondary)
         }
       }
