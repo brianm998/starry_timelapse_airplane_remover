@@ -15,34 +15,43 @@ public struct ScriptResult: Sendable, Equatable {
 }
 
 public protocol ScriptRunning: Sendable {
-  /// Runs a program with no shell. `environment` is added to the app's own.
-  func run(_ executable: String, arguments: [String], environment: [String: String]) async throws -> ScriptResult
+  /// Runs a program with no shell. `environment` is added to the app's own; `input` is its standard input, which
+  /// is empty when nil.
+  func run(_ executable: String, arguments: [String], environment: [String: String],
+           input: Data?) async throws -> ScriptResult
+}
+
+public extension ScriptRunning {
+  func run(_ executable: String, arguments: [String], environment: [String: String]) async throws -> ScriptResult {
+    try await run(executable, arguments: arguments, environment: environment, input: nil)
+  }
 }
 
 public struct ScriptRunner: ScriptRunning {
   public init() {}
 
-  public func run(_ executable: String, arguments: [String],
-                  environment: [String: String]) async throws -> ScriptResult
+  public func run(_ executable: String, arguments: [String], environment: [String: String],
+                  input: Data?) async throws -> ScriptResult
   {
     try await withCheckedThrowingContinuation { continuation in
       DispatchQueue.global(qos: .userInitiated).async {
         continuation.resume(with: Result {
-          try Self.runBlocking(executable, arguments: arguments, environment: environment)
+          try Self.runBlocking(executable, arguments: arguments, environment: environment, input: input)
         })
       }
     }
   }
 
-  private static func runBlocking(_ executable: String, arguments: [String],
-                                  environment: [String: String]) throws -> ScriptResult
+  private static func runBlocking(_ executable: String, arguments: [String], environment: [String: String],
+                                  input: Data?) throws -> ScriptResult
   {
     let process = Process()
     process.executableURL = URL(filePath: executable)
     process.arguments = arguments
     process.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 }
     let output = Pipe(), errors = Pipe()
-    process.standardInput = FileHandle.nullDevice
+    let inputPipe = input.map { _ in Pipe() }
+    process.standardInput = inputPipe ?? FileHandle.nullDevice
     process.standardOutput = output
     process.standardError = errors
     try process.run()
@@ -53,6 +62,15 @@ public struct ScriptRunner: ScriptRunning {
     let handle = errors.fileHandleForReading
     DispatchQueue.global(qos: .userInitiated).async(group: group) {
       collected.data = handle.readDataToEndOfFile()
+    }
+    if let input, let inputPipe {
+      let writer = inputPipe.fileHandleForWriting
+      // A program that exits without reading it must not take the app down with SIGPIPE.
+      _ = fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1)
+      DispatchQueue.global(qos: .userInitiated).async(group: group) {
+        try? writer.write(contentsOf: input)
+        try? writer.close()
+      }
     }
     let outputData = output.fileHandleForReading.readDataToEndOfFile()
     group.wait()

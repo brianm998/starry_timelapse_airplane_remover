@@ -64,7 +64,8 @@ final class FakeReview: ScriptRunning, @unchecked Sendable {
     continuation?.resume()
   }
 
-  func run(_ executable: String, arguments: [String], environment: [String: String]) async throws -> ScriptResult {
+  func run(_ executable: String, arguments: [String], environment: [String: String],
+           input: Data?) async throws -> ScriptResult {
     await withCheckedContinuation { continuation in
       let now = lock.withLock {
         calls.append(arguments)
