@@ -2,54 +2,6 @@
 
 import SwiftUI
 
-/// The owner's choices for one submission, and what its buttons do.
-struct DecisionForm: Equatable {
-  static let precisions = ["exact", "approximate"]
-  /// `TAGS` of horizon_corpus/review.py.
-  static let standardTags = ["trees_near", "trees_far", "mountains", "snow", "moon", "clouds",
-                             "lit_foreground", "dark_foreground", "water", "city_lights"]
-
-  /// nil until chosen: there is no default when none was submitted.
-  var precision: String?
-  var tags: Set<String>
-  /// Deny has been pressed and waits to be confirmed.
-  var confirmingDeny = false
-
-  init(_ submission: Submission) {
-    precision = submission.precision.flatMap { Self.precisions.contains($0) ? $0 : nil }
-    tags = Set(submission.tags)
-  }
-
-  /// The ten tags, then the submission's own.
-  static func tagChoices(_ submission: Submission) -> [String] {
-    var seen = Set(standardTags)
-    return standardTags + submission.tags.filter { seen.insert($0).inserted }
-  }
-
-  static func cannotDecide(_ submission: Submission) -> String? {
-    submission.canDecide ? nil : "Cannot be decided: \(submission.whyNot ?? "no reason was given")"
-  }
-
-  /// Why Approve is disabled; nil when it is not.
-  func approveBlocked(_ submission: Submission) -> String? {
-    Self.cannotDecide(submission) ?? (precision == nil ? "Choose a precision to approve." : nil)
-  }
-
-  /// What a near-duplicate means for approving; it does not block.
-  static func duplicateNote(_ submission: Submission) -> String? {
-    let findings = submission.findings
-    guard !findings.duplicateOf.isEmpty || findings.lines.contains(where: { $0.contains("nearDuplicate") })
-    else { return nil }
-    return "Near-duplicate: if approved, the sample will join the existing scene group."
-  }
-
-  static func denyQuestion(_ submission: Submission) -> String {
-    let title = SubmissionRow.title(submission)
-    let name = title == submission.id ? title : "\(title) (\(submission.id))"
-    return "Deny \(name)? Its files are permanently deleted."
-  }
-}
-
 /// What a decision bar acts on.
 @MainActor
 struct DecisionContext {
@@ -62,6 +14,15 @@ struct DecisionContext {
   func approveBlocked(_ submission: Submission, _ form: DecisionForm) -> String? {
     form.approveBlocked(submission)
       ?? (edits?.hasUnsaved(submission.id) == true ? MaskEditStore.approveBlocked : nil)
+  }
+
+  func form(for submission: Submission) -> DecisionForm {
+    store.form(for: submission)
+  }
+
+  /// Keeps the owner's changes while other submissions are looked at.
+  func keep(_ form: DecisionForm, for submission: Submission) {
+    store.keep(form, for: submission)
   }
 
   func approve(_ submission: Submission, _ form: DecisionForm, seen: Task<String, any Error>? = nil) {
@@ -85,7 +46,8 @@ struct DecisionContext {
                       seen: Task<String, any Error>?)
   {
     guard queue.entry(submission.id) == nil else { return }
-    queue.add(decision, submission, precision: form.precision, tags: form.tags.sorted(), seen: seen)
+    queue.add(decision, submission, precision: form.sentPrecision, tags: form.sentTags(submission),
+              frames: form.sentFrames, seen: seen)
     guard queue.entry(submission.id) != nil else { return }
     model.selectedSubmission = queue.nextUndecided(after: submission.id, in: store.sorted)
   }
@@ -95,14 +57,24 @@ struct DecisionContext {
 struct DecisionBar: View {
   let submission: Submission
   let context: DecisionContext
-  @State private var form: DecisionForm
+  /// The viewer's selected item, which This frame acts on.
+  @Binding var frame: String?
   /// The digest of the submission.json being looked at.
   @State private var seen: Task<String, any Error>?
 
-  init(submission: Submission, context: DecisionContext) {
+  init(submission: Submission, context: DecisionContext, frame: Binding<String?> = .constant(nil)) {
     self.submission = submission
     self.context = context
-    _form = State(initialValue: DecisionForm(submission))
+    _frame = frame
+  }
+
+  private var form: DecisionForm {
+    get { context.form(for: submission) }
+    nonmutating set { context.keep(newValue, for: submission) }
+  }
+
+  private func binding<Value>(_ path: WritableKeyPath<DecisionForm, Value>) -> Binding<Value> {
+    Binding(get: { form[keyPath: path] }, set: { form[keyPath: path] = $0 })
   }
 
   var body: some View {
@@ -118,45 +90,90 @@ struct DecisionBar: View {
     .padding(10)
     // read again when the list brings a changed submission
     .onChange(of: submission, initial: true) { seen = SubmissionDigest.read(folder: submission.folder) }
-    .alert(DecisionForm.denyQuestion(submission), isPresented: $form.confirmingDeny) {
+    .alert(DecisionForm.denyQuestion(submission), isPresented: binding(\.confirmingDeny)) {
       Button("Deny and delete", role: .destructive) {
         // The alert has already cleared the flag by the time this runs.
-        form.confirmingDeny = true
-        context.confirmDeny(submission, &form, seen: seen)
+        var confirmed = form
+        confirmed.confirmingDeny = true
+        context.confirmDeny(submission, &confirmed, seen: seen)
+        form = confirmed
       }
       Button("Cancel", role: .cancel) {}
     }
   }
 
   private var choices: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Picker("Precision", selection: $form.precision) {
-        ForEach(DecisionForm.precisions, id: \.self) { Text(verbatim: $0).tag(String?.some($0)) }
-      }
-      .pickerStyle(.radioGroup)
-      .horizontalRadioGroupLayout()
-      LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), alignment: .leading)], alignment: .leading,
-                spacing: 4)
-      {
-        ForEach(DecisionForm.tagChoices(submission), id: \.self) { tag in
-          Toggle(isOn: Binding(get: { form.tags.contains(tag) },
-                               set: { if $0 { form.tags.insert(tag) } else { form.tags.remove(tag) } }))
-          {
-            Text(verbatim: tag).lineLimit(1)
+    let form = form
+    // nil: all frames
+    let key = form.scope == .frame ? form.key(forItem: frame, in: submission) : nil
+    let noFrame = form.scope == .frame && key == nil
+    return VStack(alignment: .leading, spacing: 8) {
+      if form.showsScope {
+        HStack {
+          Picker("Set", selection: binding(\.scope)) {
+            ForEach(DecisionForm.Scope.allCases) { Text($0.title).tag($0) }
+          }
+          .pickerStyle(.segmented)
+          .fixedSize()
+          Button("Reset to submitted") { self.form.reset() }
+            .disabled(!form.isChanged)
+          if noFrame {
+            Text("This frame has no mask of its own.").foregroundStyle(.secondary)
           }
         }
       }
+      Group {
+        HStack {
+          Picker("Precision", selection: Binding(get: { noFrame ? nil : self.form.precision(of: key) },
+                                                 set: { if let new = $0 { self.form.setPrecision(new, of: key) } }))
+          {
+            ForEach(DecisionForm.precisions, id: \.self) { Text(verbatim: $0).tag(String?.some($0)) }
+          }
+          .pickerStyle(.radioGroup)
+          .horizontalRadioGroupLayout()
+          .fixedSize()
+          if !noFrame, form.isPrecisionMixed(of: key) {
+            Text("Mixed").foregroundStyle(.secondary)
+          }
+        }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), alignment: .leading)], alignment: .leading,
+                  spacing: 4)
+        {
+          ForEach(DecisionForm.tagChoices(submission), id: \.self) { tag in
+            let state = noFrame ? DecisionForm.TagState.off : form.state(of: tag, in: key)
+            Toggle(isOn: Binding(get: { state == .on }, set: { self.form.setTag(tag, $0, of: key) })) {
+              Text(verbatim: state == .mixed ? "\(tag) (Mixed)" : tag).lineLimit(1)
+            }
+          }
+        }
+      }
+      .disabled(noFrame)
       if let note = DecisionForm.duplicateNote(submission) {
         Text(verbatim: note).foregroundStyle(.orange)
       }
       HStack {
-        Button("Approve") { context.approve(submission, form, seen: seen) }
+        Button("Approve") { context.approve(submission, self.form, seen: seen) }
           .keyboardShortcut(.return, modifiers: .command)
           .disabled(context.approveBlocked(submission, form) != nil)
-        Button("Deny…", role: .destructive) { context.deny(submission, &form) }
-          .disabled(!submission.canDecide)
+        Button("Deny…", role: .destructive) {
+          var asked = self.form
+          context.deny(submission, &asked)
+          self.form = asked
+        }
+        .disabled(!submission.canDecide)
         if let reason = context.approveBlocked(submission, form) {
-          Text(verbatim: reason).foregroundStyle(.secondary)
+          if submission.canDecide, let first = form.firstLacking(in: submission) {
+            Button {
+              self.form.scope = .frame
+              frame = first
+            } label: {
+              Text(verbatim: reason)
+            }
+            .buttonStyle(.link)
+            .help("Show the first of them")
+          } else {
+            Text(verbatim: reason).foregroundStyle(.secondary)
+          }
         }
       }
     }
@@ -220,7 +237,12 @@ struct DecisionStatusView: View {
 
   private var summary: String {
     if entry.decision == .deny { return "Deny" }
-    return (["Approve", entry.precision ?? ""] + entry.tags).joined(separator: " · ")
+    var precision = entry.precision ?? ""
+    if let frames = entry.frames {
+      let approximate = frames.count { $0.precision == "approximate" }
+      precision = "per frame, \(approximate) of \(frames.count) approximate"
+    }
+    return (["Approve", precision] + entry.tags).joined(separator: " · ")
   }
 }
 

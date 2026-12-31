@@ -22,7 +22,8 @@ struct SubmissionDetailView: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      HorizonViewer(items: submission.viewerItems, selection: $frame, source: source)
+      HorizonViewer(items: submission.viewerItems, selection: $frame, source: source,
+                    marks: decisions.form(for: submission).marks(in: submission))
         .maskEditing(editing)
         .frame(minHeight: 240, maxHeight: .infinity)
       Divider()
@@ -31,7 +32,7 @@ struct SubmissionDetailView: View {
       }
       .frame(minHeight: 80, idealHeight: 180, maxHeight: 260)
       Divider()
-      DecisionBar(submission: submission, context: decisions)
+      DecisionBar(submission: submission, context: decisions, frame: $frame)
     }
   }
 }

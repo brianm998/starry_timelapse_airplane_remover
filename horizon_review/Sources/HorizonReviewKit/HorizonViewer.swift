@@ -9,11 +9,16 @@ public struct HorizonViewer: View {
   @Binding var selection: String?
   let source: any ViewerImageSource
   private var editing: MaskEditContext?
+  /// What the strip says about an item, by its id.
+  var marks: [String: [FrameMark]] = [:]
   @State private var model: ViewerModel
   @Environment(\.displayScale) private var displayScale
 
-  public init(items: [ViewerItem], selection: Binding<String?>, source: any ViewerImageSource) {
+  public init(items: [ViewerItem], selection: Binding<String?>, source: any ViewerImageSource,
+              marks: [String: [FrameMark]] = [:])
+  {
     self.init(items: items, selection: selection, source: source, model: ViewerModel(source: source))
+    self.marks = marks
   }
 
   init(items: [ViewerItem], selection: Binding<String?>, source: any ViewerImageSource, model: ViewerModel) {
@@ -50,7 +55,7 @@ public struct HorizonViewer: View {
           }
         ViewerStateView(model: model)
       }
-      ThumbnailStrip(model: model, source: source)
+      ThumbnailStrip(model: model, source: source, marks: marks)
     }
     .onChange(of: editing?.refusal, initial: true) { model.setEditContext(editing) }
     .onChange(of: items, initial: true) { model.show(items, selection: selection) }
@@ -171,9 +176,16 @@ struct MaskEditControls: View {
   }
 }
 
+/// Something the thumbnail strip says about a frame.
+public enum FrameMark: String, Sendable {
+  case approximate = "≈ approximate"
+  case changed = "changed"
+}
+
 struct ThumbnailStrip: View {
   let model: ViewerModel
   let source: any ViewerImageSource
+  var marks: [String: [FrameMark]] = [:]
 
   var body: some View {
     ScrollViewReader { scroll in
@@ -181,7 +193,8 @@ struct ThumbnailStrip: View {
         LazyHStack(spacing: 6) {
           ForEach(model.items) { item in
             ThumbnailView(item: item, source: source, isSelected: item.id == model.selectedID,
-                          isEdited: model.editContext.map { $0.store.isEdited($0.submission, item.id) } ?? false)
+                          isEdited: model.editContext.map { $0.store.isEdited($0.submission, item.id) } ?? false,
+                          marks: marks[item.id] ?? [])
               .onTapGesture { model.select(item.id) }
               .id(item.id)
           }
@@ -199,6 +212,7 @@ struct ThumbnailView: View {
   let source: any ViewerImageSource
   let isSelected: Bool
   var isEdited = false
+  var marks: [FrameMark] = []
   @State private var image: CGImage?
   @State private var failed = false
 
@@ -213,6 +227,18 @@ struct ThumbnailView: View {
         }
       }
       .frame(width: 120, height: 80)
+      .overlay(alignment: .topLeading) {
+        VStack(alignment: .leading, spacing: 2) {
+          ForEach(marks, id: \.self) { mark in
+            Text(verbatim: mark.rawValue)
+              .font(.caption2.bold())
+              .padding(.horizontal, 3)
+              .background(mark == .approximate ? Color.orange : Color.yellow)
+              .foregroundStyle(.black)
+          }
+        }
+        .padding(2)
+      }
       .border(isSelected ? Color.accentColor : .clear, width: 2)
       .overlay(alignment: .topTrailing) {
         if isEdited {
