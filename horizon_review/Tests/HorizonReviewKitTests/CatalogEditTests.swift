@@ -190,11 +190,16 @@ final class CatalogEditTests: XCTestCase {
     await store.refresh()
     let submission = try XCTUnwrap(store.submissions.first)
     XCTAssertTrue(submission.catalog.isFromShootName)
+    var form = store.form(for: submission)
+    form.tags.insert("moon")
+    store.keep(form, for: submission)
     edits.commit(.typedNotes("theirs"), to: "a", current: submission.catalog)
     await edits.settle()
     XCTAssertEqual(script.requests, [["id": "a", "camera": "Sony a9", "notes": "theirs"]])
     XCTAssertEqual(store.submissions.first?.ownerNotes, "theirs")
     XCTAssertEqual(store.submissions.first?.cameraSource, "name")
+    let saved = try XCTUnwrap(store.submissions.first)
+    XCTAssertEqual(store.form(for: saved), form, "a saved note keeps the undecided choices")
   }
 
   func testOnlyWhatWasTypedIsTakenFromAField() {

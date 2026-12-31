@@ -32,6 +32,8 @@ public final class SubmissionStore {
   /// Whether a run has ever given a list.
   public private(set) var hasLoaded = false
   public private(set) var isRefreshing = false
+  /// The owner's undecided changes, by submission id, each with the submission they were made to.
+  private var drafts: [String: (basis: Submission, form: DecisionForm)] = [:]
 
   /// Saves changes to the submissions' cameras and notes.
   @ObservationIgnored public let edits: CatalogEditor?
@@ -78,9 +80,20 @@ public final class SubmissionStore {
     submissions.first { $0.id == model.selectedSubmission }
   }
 
+  /// The owner's choices for `submission`: as submitted, unless changed since it last changed.
+  func form(for submission: Submission) -> DecisionForm {
+    if let draft = drafts[submission.id], DecisionForm.sameAsDecided(draft.basis, submission) { return draft.form }
+    return DecisionForm(submission)
+  }
+
+  func keep(_ form: DecisionForm, for submission: Submission) {
+    drafts[submission.id] = (submission, form)
+  }
+
   /// Takes a decided submission out before the next run says so.
   public func remove(_ id: String) {
     submissions.removeAll { $0.id == id }
+    drafts[id] = nil
     if model.selectedSubmission == id { model.selectedSubmission = nil }
   }
 
@@ -151,6 +164,12 @@ public final class SubmissionStore {
     let before = Set(submissions.map(\.id))
     submissions = list.submissions
     githubError = list.githubError
+    // a changed submission drops its draft for good, also when it changes back later
+    for submission in submissions {
+      if let draft = drafts[submission.id], !DecisionForm.sameAsDecided(draft.basis, submission) {
+        drafts[submission.id] = nil
+      }
+    }
     unreadable = list.unreadable
     error = nil
     hasLoaded = true
