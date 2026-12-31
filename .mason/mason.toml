@@ -182,7 +182,8 @@ level = "t0"
 [suite.t0-i18n]
 # needs no linked artifact and no network: on a node or GitHub (docs/decisions/1129, "Suites with no artifacts")
 runs_on = "ubuntu-latest" # python3 only, so it does not queue for a macOS runner (#3915)
-command = "export STAR_USE_GPU_FOR_MERGE=0 && python3 i18n/check.py && echo T0-I18N-OK"
+# The catalogue checks of pr-gate.yml's `static checks` job, so a key only one client uses is found in the test step.
+command = "export STAR_USE_GPU_FOR_MERGE=0 PYTHONDONTWRITEBYTECODE=1 && python3 i18n/check.py && python3 i18n/client_parity.py && python3 i18n/tests/test_client_parity.py && echo T0-I18N-OK"
 parser = "regex"
 pass_regex = "^T0-I18N-OK$"
 level = "t0"
@@ -597,6 +598,10 @@ uses = { test-suite = 1 }
 "StarCpp/**" = ["test-StarCpp", "test-StarCpp-qos", "test-StarCpp-wgpu", "build-StarCpp", "build-StarCore", "test-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench", "test-horizon_test_bench"]
 "StarCore/**" = ["test-StarCore", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench", "test-horizon_test_bench"]
 "StarCore/Sources/StarCore/Resources/Localizations/**" = ["t0-i18n"]
+# The sources i18n/client_parity.py scans for catalogue keys (entries are unioned; gui/star/** is below).
+"StarCore/Sources/StarCore/**" = ["t0-i18n"]
+"star-desktop/src/main/**" = ["t0-i18n"]
+"daemon/Sources/stard/**" = ["t0-i18n"]
 "cli/**" = ["test-cli", "build-cli"]
 "gherkin/**" = ["t0-gherkin-generated"]
 "gherkin/StarGherkin/**" = ["test-gherkin"]
@@ -618,7 +623,7 @@ uses = { test-suite = 1 }
 "daemon/Package.swift" = ["build-linux"]
 # gui/ is listed by subtree and file, not `gui/**`: the map is a union, so a gui/** entry would pull test-gui
 # in for the release shell scripts too (t485). Shell scripts and entitlements map to nothing.
-"gui/star/**" = ["test-gui", "build-gui"]
+"gui/star/**" = ["test-gui", "build-gui", "t0-i18n"]
 "gui/starTests/**" = ["test-gui", "build-gui"]
 # build-gui is what compiles starUITests (test-gui never does). They also link StarGherkinKernel (the two entries below).
 "gui/starUITests/**" = ["test-gui", "build-gui"]
