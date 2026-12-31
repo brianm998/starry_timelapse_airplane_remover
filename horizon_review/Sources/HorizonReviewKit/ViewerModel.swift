@@ -172,6 +172,16 @@ public final class ViewerModel {
   /// In stops, on top of the levels.
   public var exposure = 0.0 { didSet { relevel() } }
 
+  /// Painting on the mask rather than panning.
+  var isEditing = false
+  var editContext: MaskEditContext?
+  var tool = MaskTool.ground
+  /// The brush's diameter in view points.
+  var brushSize: CGFloat = 30
+  /// The mask as loaded, which an edit starts from.
+  private(set) var maskImage: MaskImage?
+  @ObservationIgnored var gesture: EditGesture?
+
   private var shownPreview: CGImage?
   private var shownFull: CGImage?
   private var layers: [Layer: MaskLayer] = [:]
@@ -220,7 +230,9 @@ public final class ViewerModel {
   }
 
   var canvasScene: CanvasScene {
-    CanvasScene(picture: picture,
+    // the revision, so that the canvas draws again after an edit
+    _ = editContext?.store.revision
+    return CanvasScene(picture: picture,
                 transform: transform,
                 mode: overlay,
                 color: color,
@@ -229,7 +241,8 @@ public final class ViewerModel {
                 firstMask: showsFirstMask ? layers[.firstMask] : nil,
                 firstMaskColor: firstMaskColor,
                 band: showsBand ? layers[.band] : nil,
-                bandColor: bandColor)
+                bandColor: bandColor,
+                edit: currentEdit?.layer)
   }
 
   // MARK: selection
@@ -237,6 +250,7 @@ public final class ViewerModel {
   /// The list to step through, and which of it to show (the first, when `selection` is not in it).
   public func show(_ items: [ViewerItem], selection: String?) {
     let previous = selectedItem
+    finishGesture()
     self.items = items
     let item = items.first { $0.id == selection } ?? items.first
     selectedID = item?.id
@@ -245,6 +259,7 @@ public final class ViewerModel {
 
   public func select(_ id: String) {
     guard id != selectedID, let item = items.first(where: { $0.id == id }) else { return }
+    finishGesture()
     selectedID = id
     load(item)
   }
@@ -304,6 +319,8 @@ public final class ViewerModel {
     frameSize = nil
     failure = nil
     layers = [:]
+    maskImage = nil
+    editContext?.store.releaseUntouched()
     layerFailures = [:]
     fullFailure = nil
     guard let item else { return }
@@ -331,6 +348,7 @@ public final class ViewerModel {
       guard wanted == generation else { return }
       frameSize = size
       transform.show(imageSize: CGSize(width: size.width, height: size.height))
+      attachEdit()
       rawPreview = preview
       relevel()
       loadFullIfNeeded()
@@ -358,6 +376,10 @@ public final class ViewerModel {
       guard wanted == generation else { return }
       if let prepared {
         layers[layer] = prepared
+        if layer == .mask {
+          maskImage = mask
+          attachEdit()
+        }
       } else {
         layerFailures[layer] = "The \(layer.title) cannot be drawn."
       }
