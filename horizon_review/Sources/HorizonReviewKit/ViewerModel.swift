@@ -14,9 +14,11 @@ public struct ViewerItem: Identifiable, Hashable, Sendable {
   public let firstMask: FolderFile?
   /// What the user painted, white where painted.
   public let band: FolderFile?
+  /// Goes up when a mask file was rewritten, so that the item differs and is loaded again.
+  public let revision: Int
 
   public init(id: String, name: String, frame: FolderFile, mask: FolderFile?,
-              firstMask: FolderFile? = nil, band: FolderFile? = nil)
+              firstMask: FolderFile? = nil, band: FolderFile? = nil, revision: Int = 0)
   {
     self.id = id
     self.name = name
@@ -24,6 +26,7 @@ public struct ViewerItem: Identifiable, Hashable, Sendable {
     self.mask = mask
     self.firstMask = firstMask
     self.band = band
+    self.revision = revision
   }
 }
 

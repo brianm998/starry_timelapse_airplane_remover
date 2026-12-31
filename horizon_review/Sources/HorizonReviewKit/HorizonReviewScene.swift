@@ -78,7 +78,8 @@ public struct HorizonReviewScene: Scene {
 
     Window("Horizon Review", id: Self.mainWindowID) {
       MainView(model: controller.model, store: controller.submissions, queue: controller.decisions,
-               source: controller.images, corpus: controller.corpus, edits: controller.maskEdits)
+               source: controller.images, corpus: controller.corpus, edits: controller.maskEdits,
+               saver: controller.maskSaver)
         .frame(minWidth: 900, minHeight: 600)
         .background(WindowTracker())
         .background(CloseGuard(question: { controller.maskEdits.unsavedQuestion }))

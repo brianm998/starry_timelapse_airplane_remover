@@ -29,6 +29,10 @@ else on standard error. They also cover the owner's own drafts in incoming/, whi
     python3 horizon_corpus/review.py catalog-set --json < request.json
 
 list the accepted corpus and set a submission's or sample's camera and notes (catalog.py).
+
+    python3 horizon_corpus/review.py revise --json < request.json
+
+replaces a waiting submission's mask, or puts the submitted one back (`ingest revise-mask`).
 """
 
 from __future__ import annotations
@@ -73,7 +77,7 @@ IDLE_EXIT_WHEN_OPENED = 1800
 LOCAL_SOURCE = "owner-import-p0"
 #: How long a decision waits for a drain pass that holds the lock.
 LOCK_WAIT = 1800
-COMMANDS = ("list", "decide", "corpus", "catalog-set")
+COMMANDS = ("list", "decide", "corpus", "catalog-set", "revise")
 KINDS = ("stationary", "moving")
 
 
@@ -726,7 +730,7 @@ def json_safe(value):
 
 
 class Commands:
-    """What the commands do. GitHub is only asked by `list` and `decide`, and by `decide` only for uploads."""
+    """What the commands do. GitHub is only asked by `list`, `decide` and `revise`, the last two only for uploads."""
 
     def __init__(self, env, runner=drain.run_command, opener=None, cache_dir=None, landing=None, run_pass=None,
                  log=None, lock_wait=LOCK_WAIT):
@@ -774,10 +778,14 @@ class Commands:
         for name in sorted(os.listdir(os.path.join(self.root, "incoming"))):
             item = self.entry(name, issues, error)
             if item:
-                record = self.record(name, item["folder"])
-                entries.append({**item, "camera": record["camera"], "owner_notes": record["notes"]})
+                entries.append(self.catalogued(name, item))
         entries.sort(key=lambda e: (e["created"] or "", e["id"]))
         return {"schema": 1, "github_error": error, "submissions": entries}
+
+    def catalogued(self, name, item):
+        """`entry` with what the catalogue says of it, as `list` gives it."""
+        record = self.record(name, item["folder"])
+        return {**item, "camera": record["camera"], "owner_notes": record["notes"]}
 
     def entry(self, name, issues, github_error):
         """What `list` says of incoming/<name>, or None when it is not a submission."""
@@ -810,6 +818,10 @@ class Commands:
                 frames, masks, interaction = submission_files(folder, sub, pictures, tags)
             except ReviewError as e:
                 broken = str(e)
+        for mask in masks:
+            # `ingest revise-mask` keeps the submitted mask there
+            if os.path.isfile(os.path.join(folder, "masks-submitted", os.path.basename(mask["file"]))):
+                mask["revised"] = True
         findings = read_findings(review)
         for record in findings["first_fit"]:
             line = first_fit_line(record)
@@ -855,6 +867,52 @@ class Commands:
             "can_decide": why_not is None,
             "why_not": why_not,
         }
+
+    # --------------------------------------------------------------------------------------- revise
+
+    def revise(self, request):
+        """{ok, message, output, submission} for {id, mask, from} or {id, mask, revert: true}; raises for a request
+        that is refused. `submission` is the fresh `list` entry."""
+        if not isinstance(request, dict):
+            raise ReviewError("the request is not a JSON object")
+        sid, mask = request.get("id"), request.get("mask")
+        source, revert = request.get("from"), request.get("revert", False)
+        if not isinstance(mask, str) or not mask.startswith("masks/"):
+            raise ReviewError("the request names no mask in masks/")
+        if revert not in (True, False) or (source is None) != revert:
+            raise ReviewError("give either from, an image, or revert: true")
+        if source is not None and not (isinstance(source, str) and os.path.isabs(source)):
+            raise ReviewError("from is not an absolute path")
+        self.check_root()
+        unknown = ReviewError(f"{str(sid)[:200]!r} is not waiting for a decision here")
+        if not isinstance(sid, str) or not FILE_SAFE.match(sid) or self.entry(sid, {}, None) is None:
+            raise unknown
+        upload = bool(SID.match(sid))
+        github = self.github() if upload else None
+        issues = {}
+        with drain.drain_lock(self.cache_dir, self.lock_wait) as locked:
+            if not locked:
+                raise ReviewError("a drain pass is still running; try again when it has finished")
+            if not drain.real_dir(os.path.join(self.root, "incoming", sid)):
+                raise unknown
+            if upload:
+                # while the release exists, every pass compares the folder with it, and an edit would fail each one
+                if github.draft_releases([sid]):
+                    raise ReviewError(f"{sid} still has its draft release on GitHub: the drain has not finished "
+                                      "with it; try again after the next pass")
+                for issue in github.issues():
+                    match = drain.TITLE.match(issue.get("title") or "")
+                    if match:
+                        issues.setdefault(match.group(1), issue)
+            binary = drain.Bench(self.env, self.runner, self.cache_dir, self.log).path()
+            arguments = ["--revert"] if revert else ["--from", source]
+            output = drain.run_tool(self.runner, self.env,
+                                    [binary, "ingest", "revise-mask", sid, "--mask", mask, *arguments,
+                                     "--root", self.root], "ingest revise-mask")
+            item = self.entry(sid, issues, None)
+        verb = "Restored the submitted mask" if revert else "Saved the mask"
+        return {"ok": True, "message": f"{verb} of {sid}.", "output": output.strip(),
+                "submission": self.catalogued(sid, item) if item else None}
 
     # --------------------------------------------------------------------------- corpus and catalogue
 
@@ -1055,7 +1113,8 @@ def command_line(argv, env=None, runner=drain.run_command, stdin=None, stdout=No
                 print(f"review failed: {e}", file=sys.stderr)
                 return 1
         else:
-            act = commands.decide if args.command == "decide" else commands.catalog_set
+            act = {"decide": commands.decide, "catalog-set": commands.catalog_set,
+                   "revise": commands.revise}[args.command]
             try:
                 answer = act(json.loads(stdin.read(MAX_REQUEST_BYTES)))
             except failures as e:

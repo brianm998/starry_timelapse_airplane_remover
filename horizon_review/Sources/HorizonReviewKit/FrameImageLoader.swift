@@ -183,6 +183,8 @@ private struct ByteCache {
     let request: ImageRequest
     let size: Int
     let modified: Int
+    /// A file renamed over another is new even with the same size and a coarse time.
+    let inode: UInt64
   }
 
   let limit: Int
@@ -203,10 +205,11 @@ private struct ByteCache {
   }
 
   mutating func insert(_ value: Loaded, for key: Key) {
-    if let old = values.removeValue(forKey: key) {
-      bytes -= old.bytes
-      order.removeAll { $0 == key }
+    // and what an earlier state of the file gave
+    for stale in order where stale.request == key.request {
+      if let old = values.removeValue(forKey: stale) { bytes -= old.bytes }
     }
+    order.removeAll { $0.request == key.request }
     guard value.bytes <= limit else { return }
     while bytes + value.bytes > limit, !order.isEmpty {
       if let old = values.removeValue(forKey: order.removeFirst()) { bytes -= old.bytes }
@@ -240,7 +243,8 @@ private final class ImageDecoder: Sendable {
   func run(_ request: ImageRequest, _ cancel: CancelFlag) throws -> Loaded {
     try cancel.check()
     let original = try request.file.resolved()
-    let key = ByteCache.Key(request: request, size: original.size, modified: original.modified)
+    let key = ByteCache.Key(request: request, size: original.size, modified: original.modified,
+                            inode: original.inode)
     if let value = cache.withLock({ $0.value(for: key) }) { return value }
     try cancel.check()
 

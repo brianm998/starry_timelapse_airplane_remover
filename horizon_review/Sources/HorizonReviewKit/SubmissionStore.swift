@@ -34,6 +34,8 @@ public final class SubmissionStore {
   public private(set) var isRefreshing = false
   /// The owner's undecided changes, by submission id, each with the submission they were made to.
   private var drafts: [String: (basis: Submission, form: DecisionForm)] = [:]
+  /// `Submission.maskRevision` of each id, which a new listing does not carry.
+  @ObservationIgnored private var maskRevisions: [String: Int] = [:]
 
   private let model: AppModel
   private let settings: AppSettings
@@ -74,6 +76,18 @@ public final class SubmissionStore {
 
   func keep(_ form: DecisionForm, for submission: Submission) {
     drafts[submission.id] = (submission, form)
+  }
+
+  /// A mask of `id` was rewritten: `fresh` is its new entry, when the command gave one. A run that is going
+  /// may have read the old files, so it gets another.
+  func maskSaved(_ id: String, _ fresh: Submission?) {
+    maskRevisions[id, default: 0] += 1
+    if let index = submissions.firstIndex(where: { $0.id == id }) {
+      var submission = fresh ?? submissions[index]
+      submission.maskRevision = maskRevisions[id, default: 0]
+      submissions[index] = submission
+    }
+    if isRefreshing || fresh == nil { Task { await refresh() } }
   }
 
   /// Takes a decided submission out before the next run says so.
@@ -137,7 +151,11 @@ public final class SubmissionStore {
 
   private func apply(_ list: SubmissionList, selectedAtStart: String?) {
     let before = Set(submissions.map(\.id))
-    submissions = list.submissions
+    submissions = list.submissions.map {
+      var submission = $0
+      submission.maskRevision = maskRevisions[submission.id] ?? 0
+      return submission
+    }
     githubError = list.githubError
     // a changed submission drops its draft for good, also when it changes back later
     for submission in submissions {
