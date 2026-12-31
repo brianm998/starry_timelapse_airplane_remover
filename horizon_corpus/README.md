@@ -284,7 +284,7 @@ uploads cannot be decided. Each submission:
 | `masks[]` | `{file, applies_to, picture, precision, tags}`: the values it would be accepted with (`precision` `""` when none); `picture` is a name in `review/`, or `""`. `revised: true` when `masks-submitted/` has a copy of the mask as submitted |
 | `interaction[]` | `{frame, method, star_version, band, first_mask}`; `band` may be null |
 | `issue`, `issue_url`, `state` | null for a local draft |
-| `camera`, `owner_notes` | from the catalogue, below |
+| `camera`, `camera_source`, `owner_notes` | from the catalogue, below |
 | `can_decide`, `why_not` | false with the reason when `review/findings.json` is missing, an upload has no open issue or GitHub failed, the folder is already in the corpus, or `submission.json` is unreadable or unsafe |
 
 File paths are relative to `folder`. A submission with a path the drain would refuse, or a link leading out of the
@@ -353,7 +353,8 @@ echo '{"id": "0123456789abcdef", "camera": "Sony a9", "notes": "tripod moved"}' 
 
 All three keys are required. `camera` is null or at most 100 characters, `notes` at most 4000, with no control
 characters except line breaks in `notes`. The id must be a folder in `incoming/` or `corpus/`. A camera that differs
-from the record's becomes the owner's. It prints `{"ok", "message", "output"}` and exits 1 when refused.
+from the record's becomes the owner's, as does an unchanged one sent with the optional key `"confirm_camera": true`
+(the owner saying a camera read from the shoot name is right). It prints `{"ok", "message", "output"}` and exits 1 when refused.
 
 ### The desktop notification
 

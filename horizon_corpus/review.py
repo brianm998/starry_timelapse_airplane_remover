@@ -785,7 +785,8 @@ class Commands:
     def catalogued(self, name, item):
         """`entry` with what the catalogue says of it, as `list` gives it."""
         record = self.record(name, item["folder"])
-        return {**item, "camera": record["camera"], "owner_notes": record["notes"]}
+        return {**item, "camera": record["camera"], "camera_source": record["camera_source"],
+                "owner_notes": record["notes"]}
 
     def entry(self, name, issues, github_error):
         """What `list` says of incoming/<name>, or None when it is not a submission."""
@@ -1007,7 +1008,7 @@ class Commands:
         if folder is None:
             raise ReviewError(f"{str(sid)[:200]!r} is neither in incoming/ nor in corpus/")
         catalog.ensure(self.root, sid, folder, self.log)  # so an unchanged camera keeps its source
-        catalog.set_values(self.root, sid, camera, notes)
+        catalog.set_values(self.root, sid, camera, notes, confirmed=request.get("confirm_camera") is True)
         return {"ok": True, "message": f"Saved {sid}.", "output": ""}
 
     # --------------------------------------------------------------------------------------- decide

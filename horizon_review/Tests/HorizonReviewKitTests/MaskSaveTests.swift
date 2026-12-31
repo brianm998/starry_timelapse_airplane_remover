@@ -236,6 +236,20 @@ final class MaskSaveTests: XCTestCase {
     try await eventually { decide.inputs.count == 1 }
   }
 
+  func testAMaskSaveKeepsTheShownCameraAndNotes() async throws {
+    var listed = entry(findings: [])
+    listed["camera"] = "Sony a9"
+    listed["camera_source"] = "name"
+    listed["owner_notes"] = "mine"
+    listRunner.answer(try SubmissionFixtures.answer([listed]))
+    await submissions.refresh()
+    let before = submission.catalog
+
+    let fresh = try SubmissionList(json: Data(try SubmissionFixtures.answer([entry(findings: [])]).utf8))
+    submissions.maskSaved("a", fresh.submissions[0])
+    XCTAssertEqual(submission.catalog, before)
+  }
+
   func testRestoreRunsWithRevertAndDropsTheEdit() async throws {
     let model = await viewer()
     paint(model)

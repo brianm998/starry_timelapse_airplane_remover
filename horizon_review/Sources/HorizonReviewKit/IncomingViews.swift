@@ -12,6 +12,9 @@ struct IncomingView: View {
   /// Shows a corpus sample, by its id.
   var showSample: ((String) -> Void)?
   var edits: MaskEditStore?
+  /// The cameras to suggest, and the listing that brings more of them.
+  var cameras: () -> [String] = { [] }
+  var loadCameras: () async -> Void = {}
   var saver: MaskSaver?
 
   var body: some View {
@@ -41,8 +44,9 @@ struct IncomingView: View {
               SubmissionDetailView(submission: submission, source: source,
                                    decisions: .init(model: model, store: store, queue: queue, edits: edits,
                                                      saver: saver),
-                                   showSample: showSample)
+                                   showSample: showSample, edits: store.edits, cameras: cameras())
                 .id(submission.id)
+                .task { await loadCameras() }
             } else if let entry = model.selectedSubmission.flatMap(queue.entry) {
               UnlistedDecisionView(entry: entry, queue: queue)
             } else {

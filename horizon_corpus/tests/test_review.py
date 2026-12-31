@@ -734,6 +734,9 @@ class Revise(CommandsBase):
         self.assertEqual([m.get("revised", False) for m in answer["submission"]["masks"]], [True, False])
         self.assertIn("camera", answer["submission"])
         self.assertEqual(self.github.requests, [])
+        listed = self.listed()[0][DRAFT]
+        for key in ("camera", "camera_source", "owner_notes"):
+            self.assertEqual(answer["submission"][key], listed[key], key)
         self.assertEqual([m.get("revised", False) for m in self.listed()[0][DRAFT]["masks"]], [True, False])
 
     def test_revert_is_passed_on(self):
@@ -873,6 +876,15 @@ class Catalogue(CommandsBase):
             self.assertEqual((listed[DRAFT]["camera"], listed[DRAFT]["owner_notes"]), ("Sony a9", "one\ntwo"))
             self.assertEqual((samples["p0-in"]["camera"], samples["p0-in"]["camera_source"],
                               samples["p0-in"]["owner_notes"]), ("Sony a9", "owner", "one\ntwo"))
+
+    def test_a_confirmed_camera_becomes_the_owners(self):
+        self.sample("p0-in")
+        request = {"id": "p0-in", "camera": "Sony a7R IIIA", "notes": ""}
+        for extra, source in (({}, "name"), ({"confirm_camera": "yes"}, "name"), ({"confirm_camera": True}, "owner")):
+            code, answer = self.set_catalog(**request, **extra)
+            self.assertEqual((code, answer["ok"]), (0, True), answer)
+            samples, _ = self.corpus()
+            self.assertEqual(samples["p0-in"]["camera_source"], source)
 
     def test_catalog_set_refuses_unknown_ids_and_over_long_or_control_text(self):
         self.draft()

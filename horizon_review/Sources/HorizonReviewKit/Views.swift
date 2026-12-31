@@ -42,8 +42,8 @@ struct MainView: View {
   private var showSample: ((String) -> Void)? {
     guard let corpus else { return nil }
     return { sample in
-      corpus.selection = sample
       model.selectedSection = .corpus
+      Task { await corpus.show(sample: sample) }
     }
   }
 
@@ -56,7 +56,10 @@ struct MainView: View {
         StatusBanner(model: model)
         if model.selectedSection == .incoming {
           IncomingView(model: model, store: store, queue: queue, source: source, showSample: showSample,
-                       edits: edits, saver: saver)
+                       edits: edits,
+                       cameras: { corpus?.cameras(and: store.submissions.map(\.camera)) ?? [] },
+                       loadCameras: { await corpus?.store.loadIfNeeded() },
+                       saver: saver)
         } else if let corpus {
           CorpusView(browser: corpus)
         } else {
