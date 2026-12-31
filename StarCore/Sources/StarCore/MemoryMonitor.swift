@@ -345,6 +345,20 @@ public actor MemoryMonitor {
         return min(ceiling, footprint + allowance)
     }
 
+    /// Bytes of page cache `OriginalReadAhead` may fill: half of what is free above the system
+    /// floor once the reservations not yet resident have landed.  0 under memory pressure, or
+    /// when a probe cannot answer.  Reserves nothing.
+    func readAheadAllowance() -> UInt64 {
+        guard pressureLevel == .normal else { return 0 }
+        let footprint = reality.processFootprint()
+        let available = reality.systemAvailable()
+        guard footprint > 0, available > 0 else { return 0 }
+        let spare = available > systemFloorBytes ? available - systemFloorBytes : 0
+        let unrealized = reservedBytes > footprint
+          ? UInt64(Double(reservedBytes - footprint) * realizedRatio) : 0
+        return spare > unrealized ? (spare - unrealized) / 2 : 0
+    }
+
     // MARK: - Waiter queue
 
     private struct Waiter {

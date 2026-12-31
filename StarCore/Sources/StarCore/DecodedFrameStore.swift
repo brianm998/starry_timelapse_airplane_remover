@@ -114,6 +114,7 @@ public final class DecodedFrameStore: @unchecked Sendable {
 
     /// The loader behind `image_cache_load`. Synchronous, on the calling native thread.
     public func load(_ filename: String) -> MatWrapper? {
+        OriginalReadAhead.demanded(filename)
         // A frame that will not come is a failed load: the file is not there, or not to be trusted.
         guard waitForFrameIfExtracting(filename) else { return nil }
         condition.lock()

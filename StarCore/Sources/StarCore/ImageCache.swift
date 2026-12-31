@@ -68,6 +68,8 @@ public actor ImageCache {
     
     public func loadImage(filename: String) async -> PixelatedImage? {
 
+        OriginalReadAhead.demanded(filename)
+
         // 1️⃣ Weak cache hit
         if let box = cache[filename],
            let mat = box.value {
