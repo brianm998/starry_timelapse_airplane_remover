@@ -10,7 +10,7 @@ The input volume's speed matters far more than anything in the decode path.
 | rank | fix | expected wall saving | memory cost | how estimated | confidence |
 |---|---|---|---|---|---|
 | 1 | Decode each horizon mask once: pin the neighbour masks in `HorizonMergeOp` as originals are pinned | moving: up to 2%; fixed: 0 | about 9 masks (33 MB each, 300 MB) per running op; a 2 GB cache already reaches one decode per mask | 780 of 880 mask decodes are redundant, 31 thread-s of 1589 CPU-s | counts high; wall is a ceiling, not measured |
-| 2 | On a slow input volume, read each original ahead, before the op that needs it | USB SSD input: up to the measured penalty, moving 33 to 216 s, fixed 18 to 104 s per 100 frames | free page cache for the frames read ahead (20 to 25 GB per 100 frames, if all at once) | USB arms against internal arms; the drive needs about 47 s to deliver the moving sequence once, which can overlap compute | low: not prototyped |
+| 2 | On a slow input volume, read each original ahead, before the op that needs it | USB SSD input: up to the measured penalty, moving 33 to 216 s, fixed 18 to 104 s per 100 frames | free page cache for the frames read ahead (20 to 25 GB per 100 frames, if all at once) | USB arms against internal arms; the drive needs about 47 s to deliver the moving sequence once, which can overlap compute | low: prototyped (task 4888), no saving shown; see "Read-ahead prototype" |
 | 3 | In a merge op, share one decode of the frame itself between the star and earth builds (pin it) | under 1% | one frame (200 to 250 MB) per running op | 100 spare decodes per 100 frames, about 4 thread-s | counts high; wall is a ceiling |
 | 4 | Keep originals decoded across ops | internal SSD: under 4% (fixed), under 2% (moving); more where reads miss the page cache | 16 GB (moving: 367 decodes) to 32 GB (100 decodes) | replay of each run's accesses through an LRU cache; redundant decodes times 35 ms | high on counts; does not fit a 36 GB Mac |
 | 5 | Stop writing consensus masks that the run does not read | about 1% on a moving sequence | none | 17 thread-s, 3.3 GB per 100 frames | a client can show these masks, so this is a product decision |
@@ -234,3 +234,39 @@ USB SSD:
 | horizon masks | OpenCV default | 100 | 14 | 3.3 |
 | merged horizon masks | OpenCV default | 100 | 12 | 3.3 |
 | auto-processed (the output frame) | none | 100 | 11 | 19.6 |
+
+## Read-ahead prototype (rank 2, task 4888)
+
+`STAR_READ_AHEAD_MB=N` (unset: off) makes `OriginalReadAhead` read the originals of the frames the
+graph has work for, in frame order, into the page cache. It holds at most N MB read and not yet
+asked for, and no more than half the memory free above `MemoryMonitor`'s system floor less the
+reservations not yet resident. Each read takes one of the volume's `IOWork` streams, and a file
+the run has already asked for is skipped.
+
+**Result: no saving shown.** Input on the USB SSD (APFS clone per arm), temp and output internal,
+`usb` off against `usb-ra` with N = 4096, frames 401 to 500, `--memory-limit-mb 28672`, CPU median
+merge, two runs each, interleaved. The same Mac as above, with the instrumentation patch applied.
+
+| sequence, arm | wall s | (a) either | (b) | original decode median | read-ahead log line |
+|---|---|---|---|---|---|
+| moving, usb | 239, 185 | 72%, 57% | 19%, 21% | `HorizonDetectionOp` 2.1, 3.1 s | - |
+| moving, usb-ra | 284, 191 | 82%, 57% | 19%, 21% | `HorizonDetectionOp` 2.1, 3.1 s | 2 files read, 92 and 91 asked for first |
+| fixed, usb | 232, 183 | 78%, 60% | 29%, 18% | sky `KeypointOp` 824, 826 ms; horizon sample 2.4 s | - |
+| fixed, usb-ra | 189, 184 | 58%, 53% | 24%, 20% | sky `KeypointOp` 25, 25 ms; horizon sample 2.4 s | 41 and 36 files (9.6, 8.5 GB) read, 59 and 64 asked for first |
+
+Compressor max was 1.5 GB in every run, so reads were not memory bound.
+
+- **The reader loses the race.** The first ops ask for their originals nearly at once: in a moving
+  run they had asked for 91 or 92 of the 100 files before the reader reached them. It waits in the
+  same first-come gate as those reads, and got 2 files in 50 s. The files it skips are read as
+  before.
+- **It does work where demand arrives later.** On the fixed sequence the reader got ahead of the
+  keypoint ops, whose median decode fell from 0.8 s to 25 ms. The wall time did not clearly
+  follow: 232 to 189 s in the first pair, 183 to 184 s in the second. The mean difference, 10%, is
+  within the noise of this machine (the two identical fixed `usb` runs differ by 27%).
+- **Noise.** Other work was running (load average 53 to 103).
+- **Not tested:** a memory-bound Mac, where pages could be dropped before use; a reader that does
+  not queue behind the demand reads, or starts before the graph is built; other window sizes.
+
+Results: `~/Library/Caches/star-io-4888/results`. To repeat, add `--read-ahead-mb 4096` to
+`io_profile.py`.
