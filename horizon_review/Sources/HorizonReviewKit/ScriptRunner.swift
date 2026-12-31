@@ -15,40 +15,23 @@ public struct ScriptResult: Sendable, Equatable {
 }
 
 public protocol ScriptRunning: Sendable {
-  /// Runs a program with no shell. `environment` is added to the app's own.
-  func run(_ executable: String, arguments: [String], environment: [String: String]) async throws -> ScriptResult
-
-  /// As above, with `input` on the program's standard input.
+  /// Runs a program with no shell. `environment` is added to the app's own; `input` is its standard input, which
+  /// is empty when nil.
   func run(_ executable: String, arguments: [String], environment: [String: String],
-           input: Data) async throws -> ScriptResult
+           input: Data?) async throws -> ScriptResult
 }
 
-extension ScriptRunning {
-  /// A runner that only lists cannot send anything.
-  public func run(_ executable: String, arguments: [String], environment: [String: String],
-                  input: Data) async throws -> ScriptResult
-  {
-    throw CocoaError(.featureUnsupported)
+public extension ScriptRunning {
+  func run(_ executable: String, arguments: [String], environment: [String: String]) async throws -> ScriptResult {
+    try await run(executable, arguments: arguments, environment: environment, input: nil)
   }
 }
 
 public struct ScriptRunner: ScriptRunning {
   public init() {}
 
-  public func run(_ executable: String, arguments: [String],
-                  environment: [String: String]) async throws -> ScriptResult
-  {
-    try await start(executable, arguments: arguments, environment: environment, input: nil)
-  }
-
   public func run(_ executable: String, arguments: [String], environment: [String: String],
-                  input: Data) async throws -> ScriptResult
-  {
-    try await start(executable, arguments: arguments, environment: environment, input: input)
-  }
-
-  private func start(_ executable: String, arguments: [String], environment: [String: String],
-                     input: Data?) async throws -> ScriptResult
+                  input: Data?) async throws -> ScriptResult
   {
     try await withCheckedThrowingContinuation { continuation in
       DispatchQueue.global(qos: .userInitiated).async {
@@ -59,8 +42,8 @@ public struct ScriptRunner: ScriptRunning {
     }
   }
 
-  private static func runBlocking(_ executable: String, arguments: [String],
-                                  environment: [String: String], input: Data?) throws -> ScriptResult
+  private static func runBlocking(_ executable: String, arguments: [String], environment: [String: String],
+                                  input: Data?) throws -> ScriptResult
   {
     let process = Process()
     process.executableURL = URL(filePath: executable)
@@ -73,22 +56,21 @@ public struct ScriptRunner: ScriptRunning {
     process.standardError = errors
     try process.run()
 
-    if let inputPipe, let input {
-      let writer = inputPipe.fileHandleForWriting
-      // a program that ends without reading must not kill the app with SIGPIPE
-      _ = fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1)
-      DispatchQueue.global(qos: .userInitiated).async {
-        try? writer.write(contentsOf: input)
-        try? writer.close()
-      }
-    }
-
     // Both pipes are drained while the program runs: a full one would block it for good.
     let group = DispatchGroup()
     let collected = Collected()
     let handle = errors.fileHandleForReading
     DispatchQueue.global(qos: .userInitiated).async(group: group) {
       collected.data = handle.readDataToEndOfFile()
+    }
+    if let input, let inputPipe {
+      let writer = inputPipe.fileHandleForWriting
+      // A program that exits without reading it must not take the app down with SIGPIPE.
+      _ = fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1)
+      DispatchQueue.global(qos: .userInitiated).async(group: group) {
+        try? writer.write(contentsOf: input)
+        try? writer.close()
+      }
     }
     let outputData = output.fileHandleForReading.readDataToEndOfFile()
     group.wait()

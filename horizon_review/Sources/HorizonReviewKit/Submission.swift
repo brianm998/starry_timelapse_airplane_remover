@@ -72,6 +72,13 @@ public struct Submission: Identifiable, Equatable, Sendable {
   public var cameraSource: String?
   public var ownerNotes: String = ""
 
+  /// Without what the catalogue holds: what submission.json and the checks say.
+  var uncatalogued: Submission {
+    var submission = self
+    submission.catalog = CatalogValues(camera: nil, cameraSource: nil, notes: "")
+    return submission
+  }
+
   var catalog: CatalogValues {
     get { CatalogValues(camera: camera, cameraSource: cameraSource, notes: ownerNotes) }
     set {

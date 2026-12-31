@@ -33,16 +33,15 @@ final class FakeCatalogScript: ScriptRunning, @unchecked Sendable {
     continuation?.resume()
   }
 
-  func run(_ executable: String, arguments: [String], environment: [String: String]) async throws -> ScriptResult {
-    lock.withLock {
-      calls.append(arguments)
-      return ScriptResult(status: 0, output: listing, errorOutput: "")
-    }
-  }
-
   func run(_ executable: String, arguments: [String], environment: [String: String],
-           input: Data) async throws -> ScriptResult
+           input: Data?) async throws -> ScriptResult
   {
+    guard let input else {
+      return lock.withLock {
+        calls.append(arguments)
+        return ScriptResult(status: 0, output: listing, errorOutput: "")
+      }
+    }
     let request = try XCTUnwrap(try JSONSerialization.jsonObject(with: input) as? [String: Any])
     let reason = lock.withLock {
       calls.append(arguments)

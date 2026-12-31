@@ -44,8 +44,14 @@ final class FakeRunner: ScriptRunning, @unchecked Sendable {
   private var holding = false
   private var waiting: [CheckedContinuation<Void, Never>] = []
   private var runs: [[String]] = []
+  private var sent: [String] = []
+  private var queued: [ScriptResult] = []
 
   var calls: [[String]] { lock.withLock { runs } }
+  /// What each run that was given input got.
+  var inputs: [String] { lock.withLock { sent } }
+  /// Answers for the next runs, one each, ahead of `answer`.
+  func queue(_ results: [ScriptResult]) { lock.withLock { queued = results } }
 
   func answer(_ output: String) { set(ScriptResult(status: 0, output: output, errorOutput: "")) }
   func set(_ result: ScriptResult?) { lock.withLock { self.result = result } }
@@ -60,11 +66,14 @@ final class FakeRunner: ScriptRunning, @unchecked Sendable {
     resumed.forEach { $0.resume() }
   }
 
-  func run(_ executable: String, arguments: [String], environment: [String: String]) async throws -> ScriptResult {
+  func run(_ executable: String, arguments: [String], environment: [String: String],
+           input: Data?) async throws -> ScriptResult
+  {
     // the answer is what was set when the run started
     let answer = lock.withLock {
       runs.append([executable] + arguments + [environment["STAR_HORIZON_CORPUS"] ?? ""])
-      return result
+      if let input { sent.append(String(decoding: input, as: UTF8.self)) }
+      return queued.isEmpty ? result : queued.removeFirst()
     }
     await withCheckedContinuation { continuation in
       let now = lock.withLock {

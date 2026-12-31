@@ -65,8 +65,21 @@ final class SubmissionRenderTests: XCTestCase {
     var refused = draft
     refused.canDecide = false
     refused.whyNot = "it has no open issue to carry the decision"
-    let why = try await render(SubmissionInfoView(submission: refused), name: "info-why-not")
-    XCTAssertNotEqual(full, why)
+    let runner = FakeRunner()
+    let (model, store) = makeStore(runner)
+    let context = DecisionContext(model: model, store: store, queue: makeQueue(runner))
+    let bar = try await render(DecisionBar(submission: draft, context: context), name: "bar")
+    let why = try await render(DecisionBar(submission: refused, context: context), name: "bar-why-not")
+    XCTAssertNotEqual(bar, why)
+
+    var failed = draft
+    failed.folder = "/nowhere"
+    context.queue.add(.deny, failed, precision: nil, tags: [])
+    let entry = { context.queue.entry(failed.id) }
+    let status = try await render(DecisionBar(submission: failed, context: context), name: "bar-failed") {
+      if case .failed = entry()?.state { true } else { false }
+    }
+    XCTAssertNotEqual(bar, status)
   }
 
   func testTheListAndDetailRenderFromFiles() async throws {
@@ -89,7 +102,7 @@ final class SubmissionRenderTests: XCTestCase {
     let (model, store) = makeStore(runner)
     let loader = FrameImageLoader(thumbnailFolder: root.appending(path: "thumbnails"))
     model.open(submission: "a")
-    let view = IncomingView(model: model, store: store, source: loader)
+    let view = IncomingView(model: model, store: store, queue: makeQueue(runner), source: loader)
     _ = try await render(view, width: 1000, height: 800, name: "incoming-detail") { store.selected != nil }
   }
 

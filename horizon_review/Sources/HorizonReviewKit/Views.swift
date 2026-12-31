@@ -33,6 +33,7 @@ struct EmptyStateView: View {
 struct MainView: View {
   let model: AppModel
   let store: SubmissionStore
+  let queue: DecisionQueue
   let source: any ViewerImageSource
   var corpus: CorpusBrowser?
 
@@ -52,7 +53,7 @@ struct MainView: View {
       VStack(spacing: 0) {
         StatusBanner(model: model)
         if model.selectedSection == .incoming {
-          IncomingView(model: model, store: store, source: source, showSample: showSample,
+          IncomingView(model: model, store: store, queue: queue, source: source, showSample: showSample,
                        cameras: { corpus?.cameras(and: store.submissions.map(\.camera)) ?? [] },
                        loadCameras: { await corpus?.store.loadIfNeeded() })
         } else if let corpus {
