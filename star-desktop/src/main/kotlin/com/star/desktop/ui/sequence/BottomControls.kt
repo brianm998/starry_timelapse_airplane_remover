@@ -17,7 +17,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import com.star.desktop.ui.components.widestWord
+import com.star.desktop.ui.theme.StarShapes
+import com.star.desktop.ui.theme.StarType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -148,11 +160,13 @@ internal fun bottomBarContent(vm: SequenceViewModel): BottomBarContent {
     val rendering by vm.rendering.collectAsState()
     val states by vm.frameStates.collectAsState()
     val refinementPending by vm.refinementPending.collectAsState()
+    val viewMode by vm.viewMode.collectAsState()
     val total = vm.frameCount
     val complete = remember(states, total) { com.star.desktop.domain.FrameStateCounts(states, total).complete }
     return BottomBarContent(
         mode, processing,
         com.star.desktop.domain.ProcessingButtonsLayout.current(processing, rendering, complete, total, refinementPending),
+        viewMode.takeUnless { it in VIEW_PICKER_MODES },
     )
 }
 
@@ -165,10 +179,11 @@ val VIEW_PICKER_MODES = listOf(com.star.proto.FrameViewMode.VIEW_ORIGINAL, com.s
 
 /**
  * The mode picker, "with", the view picker and "frames" (macOS `BottomLeftView`), which sat in the top bar. A choice the frame has no
- * image of is greyed out and does nothing; one it can build (an aligned image, Q3) counts as having it.
+ * image of is greyed out and does nothing; one it can build (an aligned image, Q3) counts as having it. A tight bar drops the two words,
+ * and at its tightest each picker is a drop-down menu.
  */
 @Composable
-private fun ModeAndViewPickers(vm: SequenceViewModel, mode: com.star.desktop.domain.InteractionMode) {
+internal fun ModeAndViewPickers(vm: SequenceViewModel, mode: com.star.desktop.domain.InteractionMode) {
     val viewMode by vm.viewMode.collectAsState()
     val current by vm.currentIndex.collectAsState()
     val states by vm.frameStates.collectAsState()
@@ -178,33 +193,101 @@ private fun ModeAndViewPickers(vm: SequenceViewModel, mode: com.star.desktop.dom
     // The images the frame has, fetched again when the frame or what it is doing changes.
     var available by remember { mutableStateOf(setOf(com.star.proto.FrameViewMode.VIEW_ORIGINAL)) }
     LaunchedEffect(current, states[current]) { available = vm.availableViewModes(current).toSet() }
+    val level = LocalBottomBarLevel.current
+    val modesEnabled = !(painting && startupPainter)
+    val modeTag = { it: com.star.desktop.domain.InteractionMode ->
+        when (it) {
+            com.star.desktop.domain.InteractionMode.EDIT -> "mode.edit"
+            com.star.desktop.domain.InteractionMode.SCRUB -> "mode.scrub"
+            com.star.desktop.domain.InteractionMode.GRID -> "mode.grid"
+        }
+    }
+    val viewTag = { it: com.star.proto.FrameViewMode -> if (it == com.star.proto.FrameViewMode.VIEW_PROCESSED) "view.final" else "view.original" }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         HoverTip(localized("ui.interaction_mode_help")) {
+            if (level < BottomBarLevel.MENUS) {
+                com.star.desktop.ui.components.StarPicker(
+                    options = com.star.desktop.domain.InteractionMode.entries,
+                    selected = mode,
+                    label = { localized(it.labelKey) },
+                    onSelect = { vm.setMode(it) },
+                    enabled = modesEnabled,
+                    tag = modeTag,
+                )
+            } else {
+                BottomBarMenu(
+                    tag = "mode.menu",
+                    current = localized(mode.labelKey),
+                    options = com.star.desktop.domain.InteractionMode.entries.map { localized(it.labelKey) },
+                    choices = com.star.desktop.domain.InteractionMode.entries.map {
+                        BottomBarChoice(modeTag(it), localized(it.labelKey), current = it == mode, enabled = true) { vm.setMode(it) }
+                    },
+                    enabled = modesEnabled,
+                )
+            }
+        }
+        if (level == BottomBarLevel.FULL) Text(localized("ui.with"), color = StarColors.textPrimary, fontSize = 13.sp)
+        if (level < BottomBarLevel.MENUS) {
             com.star.desktop.ui.components.StarPicker(
-                options = com.star.desktop.domain.InteractionMode.entries,
-                selected = mode,
-                label = { localized(it.labelKey) },
-                onSelect = { vm.setMode(it) },
-                enabled = !(painting && startupPainter),
-                tag = {
-                    when (it) {
-                        com.star.desktop.domain.InteractionMode.EDIT -> "mode.edit"
-                        com.star.desktop.domain.InteractionMode.SCRUB -> "mode.scrub"
-                        com.star.desktop.domain.InteractionMode.GRID -> "mode.grid"
-                    }
+                options = VIEW_PICKER_MODES,
+                selected = viewMode, // grid 'Show' may set SUBTRACTION/VALIDATION → no pill highlights (matches old chips)
+                label = ::viewPickerLabel,
+                onSelect = { vm.setViewMode(it) },
+                isEnabled = { it in available },
+                tag = viewTag,
+            )
+        } else {
+            BottomBarMenu(
+                tag = "view.menu",
+                // Grid's "Show" can set a mode the picker does not list, which keeps its own name.
+                current = if (viewMode in VIEW_PICKER_MODES) viewPickerLabel(viewMode) else com.star.desktop.domain.ViewModes.longName(viewMode),
+                options = VIEW_PICKER_MODES.map { viewPickerLabel(it) },
+                choices = VIEW_PICKER_MODES.map {
+                    BottomBarChoice(viewTag(it), viewPickerLabel(it), current = it == viewMode, enabled = it in available) { vm.setViewMode(it) }
                 },
             )
         }
-        Text(localized("ui.with"), color = StarColors.textPrimary, fontSize = 13.sp)
-        com.star.desktop.ui.components.StarPicker(
-            options = VIEW_PICKER_MODES,
-            selected = viewMode, // grid 'Show' may set SUBTRACTION/VALIDATION → no pill highlights (matches old chips)
-            label = ::viewPickerLabel,
-            onSelect = { vm.setViewMode(it) },
-            isEnabled = { it in available },
-            tag = { if (it == com.star.proto.FrameViewMode.VIEW_PROCESSED) "view.final" else "view.original" },
-        )
-        Text(localized("ui.frames"), color = StarColors.textPrimary, fontSize = 13.sp)
+        if (level == BottomBarLevel.FULL) Text(localized("ui.frames"), color = StarColors.textPrimary, fontSize = 13.sp)
+    }
+}
+
+/** One option of a tight bar's drop-down menus; [tag] is its id in `gherkin/ui/ids.json`, the same as the picker's. */
+private data class BottomBarChoice(val tag: String, val title: String, val current: Boolean, val enabled: Boolean, val select: () -> Unit)
+
+/**
+ * A picker as a drop-down menu (the gui's `BottomBarMenu`): closed, a white pill like the picker's with the current choice and a small
+ * arrow, as wide as its widest option.
+ */
+@Composable
+private fun BottomBarMenu(tag: String, current: String, options: List<String>, choices: List<BottomBarChoice>, enabled: Boolean = true) {
+    var expanded by remember { mutableStateOf(false) }
+    val titleWidth = widestWord(options, StarType.body.fontSize, wholeText = true)
+    Box {
+        Row(
+            Modifier
+                .alpha(if (enabled) 1f else 0.5f)
+                .clip(StarShapes.picker)
+                .background(StarColors.white)
+                .clickable(enabled = enabled, role = Role.DropdownList) { expanded = true }
+                .testTag(tag)
+                .padding(horizontal = BOTTOM_BAR_MENU_PADDING, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(BOTTOM_BAR_MENU_ARROW_SPACING),
+        ) {
+            Text(current, color = Color.Black, style = StarType.body, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = titleWidth))
+            Text("▾", color = Color.Black, fontSize = 10.sp, textAlign = TextAlign.Center, modifier = Modifier.width(BOTTOM_BAR_MENU_ARROW_WIDTH))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            choices.forEach { choice ->
+                DropdownMenuItem(
+                    text = { Text(choice.title, style = StarType.body) },
+                    leadingIcon = { Text(if (choice.current) "✓" else "", fontSize = 13.sp) },
+                    onClick = { expanded = false; choice.select() },
+                    enabled = choice.enabled,
+                    modifier = Modifier.testTag(choice.tag).semantics { selected = choice.current },
+                )
+            }
+        }
     }
 }
 
