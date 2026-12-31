@@ -59,6 +59,29 @@ final class DecodedFrameStoreTests: XCTestCase {
         XCTAssertEqual(store.pinnedPathCount, 0)
     }
 
+    func testARewrittenOrRemovedFileIsNotServedFromTheOldDecode() throws {
+        let (store, counter) = store()
+        let path = FileManager.default.temporaryDirectory
+          .appendingPathComponent("DecodedFrameStoreTests-\(UUID().uuidString)").path
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        try Data([1, 2, 3]).write(to: URL(fileURLWithPath: path))
+
+        let pin = store.pin([path])
+        _ = store.load(path)
+        _ = store.load(path)
+        XCTAssertEqual(counter.value, 1, "an unchanged file decodes once")
+
+        try Data([1, 2, 3, 4]).write(to: URL(fileURLWithPath: path))
+        _ = store.load(path)
+        _ = store.load(path)
+        XCTAssertEqual(counter.value, 2, "a rewritten file decodes again, once")
+
+        try FileManager.default.removeItem(atPath: path)
+        _ = store.load(path)
+        XCTAssertEqual(counter.value, 3, "a removed file goes to the decoder")
+        pin.release()
+    }
+
     func testConcurrentAskersWaitForOneDecode() async {
         let (store, counter) = store()
         let pin = store.pin(["a"])
