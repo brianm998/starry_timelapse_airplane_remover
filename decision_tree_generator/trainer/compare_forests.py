@@ -27,7 +27,7 @@ REFERENCE_LONG_SIDE = 6000.0  # StarCore FrameScale
 
 
 def size_floor(center_y, width, height):
-    """FrameOutlierProcessor.smallTrashFloor: blobs of at most this size are trash unclassified."""
+    """FrameOutlierProcessor.smallTrashFloor, all in pixels: blobs of at most this size are trash unclassified."""
     factor = max(width, height) / REFERENCE_LONG_SIDE
     return np.trunc(SMALL_TRASH_MAX * factor * factor * (1.0 - np.asarray(center_y, dtype=np.float64) / height))
 
@@ -42,15 +42,19 @@ def prepare(runs, sizes, labels_base, out_path):
     counts = overlap_table.build(runs, labels_base, out_path, include_trashed=True)
     df = read(out_path)
     floor = np.zeros(len(df))
+    pixels = np.zeros(len(df))
     seq = df["sequence"].to_numpy()
+    # star writes size as a fraction of the frame's area and centerY as a fraction of its height
+    size = df["size"].to_numpy()
     center_y = df["centerY"].to_numpy()
     for name, (w, h) in sizes.items():
         m = seq == name
-        floor[m] = size_floor(center_y[m], w, h)
+        floor[m] = size_floor(center_y[m] * h, w, h)
+        pixels[m] = np.rint(size[m] * w * h)
     missing = set(seq) - set(sizes)
     if missing:
         raise SystemExit(f"no --size for {', '.join(sorted(missing))}")
-    kept = df.filter(pl.Series(df["size"].to_numpy() > floor))
+    kept = df.filter(pl.Series(pixels > floor))
     kept.write_csv(out_path)
     print(overlap_table.report(counts))
     print(f"rows {len(df)}, below the size floor and dropped {len(df) - len(kept)}, written {len(kept)}")

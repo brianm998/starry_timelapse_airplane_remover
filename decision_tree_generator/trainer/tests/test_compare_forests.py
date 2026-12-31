@@ -18,6 +18,8 @@ def blobs(path, entries):
 
 
 def row(gid, size, center_y):
+    """size and center_y in pixels of a 6000x4000 frame; star writes both as fractions of it."""
+    size, center_y = size / (6000 * 4000), center_y / 4000
     values = dict.fromkeys(overlap_table.FEATURES, "0.0")
     values.update(size=str(size), centerY=str(center_y), aspectRatio="nan", lineLength="inf")
     return ",".join([str(float(gid))] + list(values.values()))
@@ -36,8 +38,8 @@ def make_run(tmp_path):
     # forests: keep the trail, remove the other
     (run / "OutlierGroupPaintData.json").write_text(json.dumps(
         ["1", {"fromClassifier": {"_0": -0.2}}, "2", {"fromClassifier": {"_0": 0.4}}]))
-    # blob 4 is below the floor (30 * (1 - 0) at 6000 wide)
-    (run / "outlier_data.csv").write_text("\n".join([row(1, 100, 10), row(2, 100, 10), row(3, 100, 10), row(4, 30, 0)]))
+    # blob 4 is at the floor (30 * (1 - 0) at 6000 wide), blob 3 one pixel above it
+    (run / "outlier_data.csv").write_text("\n".join([row(1, 100, 10), row(2, 100, 10), row(3, 31, 0), row(4, 30, 0)]))
     return {"s": str(tmp_path / "s")}
 
 
