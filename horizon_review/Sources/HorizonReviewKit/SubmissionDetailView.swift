@@ -13,9 +13,20 @@ struct SubmissionDetailView: View {
   var showSample: ((String) -> Void)?
   @State private var frame: String?
 
+  private var editing: MaskEditContext? {
+    decisions.edits.map {
+      MaskEditContext(store: $0, submission: submission.id,
+                      refusal: $0.isSaving(submission.id) ? MaskEditStore.savingRefusal
+                        : MaskEditStore.refusal(submission.id, queue: decisions.queue),
+                      save: decisions.saver.map { MaskSaveContext(saver: $0, submission: submission) })
+    }
+  }
+
   var body: some View {
     VStack(spacing: 0) {
-      HorizonViewer(items: submission.viewerItems, selection: $frame, source: source)
+      HorizonViewer(items: submission.viewerItems, selection: $frame, source: source,
+                    marks: decisions.form(for: submission).marks(in: submission))
+        .maskEditing(editing)
         .frame(minHeight: 240, maxHeight: .infinity)
       Divider()
       ScrollView {
@@ -23,7 +34,7 @@ struct SubmissionDetailView: View {
       }
       .frame(minHeight: 80, idealHeight: 180, maxHeight: 260)
       Divider()
-      DecisionBar(submission: submission, context: decisions)
+      DecisionBar(submission: submission, context: decisions, frame: $frame)
     }
   }
 }
@@ -41,6 +52,9 @@ struct SubmissionInfoView: View {
           Button("Open issue on GitHub") { openURL(link) }
         }
         Button("Show in Finder") { showInFinder() }
+        if submission.masks.contains(where: { $0.revised == true }) {
+          Label("mask edited", systemImage: "pencil.circle.fill").foregroundStyle(.orange)
+        }
       }
       Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 3) {
         ForEach(facts, id: \.label) { fact in

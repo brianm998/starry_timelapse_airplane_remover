@@ -11,6 +11,8 @@ struct IncomingView: View {
   let source: any ViewerImageSource
   /// Shows a corpus sample, by its id.
   var showSample: ((String) -> Void)?
+  var edits: MaskEditStore?
+  var saver: MaskSaver?
 
   var body: some View {
     VStack(spacing: 0) {
@@ -37,7 +39,8 @@ struct IncomingView: View {
           Group {
             if let submission = store.selected {
               SubmissionDetailView(submission: submission, source: source,
-                                   decisions: .init(model: model, store: store, queue: queue),
+                                   decisions: .init(model: model, store: store, queue: queue, edits: edits,
+                                                     saver: saver),
                                    showSample: showSample)
                 .id(submission.id)
             } else if let entry = model.selectedSubmission.flatMap(queue.entry) {

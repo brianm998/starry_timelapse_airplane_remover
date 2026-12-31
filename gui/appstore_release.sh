@@ -182,8 +182,10 @@ if [ "$SIGNING" = manual ] && [ "$MODE" != archive ]; then
         die "the provisioning profile '${PROFILE_NAME}' lists devices: it is a development profile, not a Mac App Store one"
     PROFILE_DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
     mkdir -p "$PROFILE_DIR"
-    INSTALLED_PROFILE="$PROFILE_DIR/${PROFILE_UUID}.provisionprofile"
-    cp "$APPSTORE_PROFILE_PATH" "$INSTALLED_PROFILE"
+    PROFILE_COPY="$PROFILE_DIR/${PROFILE_UUID}.provisionprofile"
+    # one that was already there stays when this script ends
+    [ -e "$PROFILE_COPY" ] || INSTALLED_PROFILE="$PROFILE_COPY"
+    cp "$APPSTORE_PROFILE_PATH" "$PROFILE_COPY"
     EXPORT_PROFILES="<key>provisioningProfiles</key><dict><key>${BUNDLE_ID}</key><string>${PROFILE_NAME}</string></dict>"
     echo "provisioning profile '${PROFILE_NAME}' (${PROFILE_UUID})"
 fi
@@ -244,6 +246,7 @@ xcodebuild \
     -configuration "Release" \
     -xcconfig appstore.xcconfig \
     -archivePath "${BUILD_DIR}/star.xcarchive" \
+    ${STAR_DERIVED_DATA:+-derivedDataPath "$STAR_DERIVED_DATA"} \
     "MARKETING_VERSION=${STAR_VERSION}" \
     "CURRENT_PROJECT_VERSION=${BUILD_NUMBER}" \
     "${XCODEBUILD_SIGNING_ARGS[@]}" \
@@ -427,6 +430,10 @@ fi
 echo "validating ${PKG}"
 run_altool xcrun altool --validate-app -f "$PKG" -t macos "${ALTOOL_AUTH[@]}"
 echo "uploading ${STAR_VERSION} (${BUILD_NUMBER}) to App Store Connect"
+# From here on an upload may have happened, whatever the end: MASON's release build never runs this
+# again once it has seen either of these.
+[ -z "${MASON_UPLOAD_MARK:-}" ] || : > "$MASON_UPLOAD_MARK"
+echo "::release-step destinations:testflight start"
 run_altool xcrun altool --upload-app -f "$PKG" -t macos "${ALTOOL_AUTH[@]}"
 
 echo "uploaded ${STAR_VERSION} (${BUILD_NUMBER}); it shows in App Store Connect -> TestFlight once processing is done"

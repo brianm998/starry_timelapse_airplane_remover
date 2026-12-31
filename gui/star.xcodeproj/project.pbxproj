@@ -80,6 +80,7 @@
 		4523B0000000000000000004 /* BottomBarStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4523B0000000000000000003 /* BottomBarStatusTests.swift */; };
 		4524B0000000000000000004 /* BottomBarButtonsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4524B0000000000000000003 /* BottomBarButtonsTests.swift */; };
 		4525B0000000000000000004 /* BottomBarTransportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4525B0000000000000000003 /* BottomBarTransportTests.swift */; };
+		4526B0000000000000000004 /* BottomBarPickersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4526B0000000000000000003 /* BottomBarPickersTests.swift */; };
 		A81508A0B1C2D3E4F5061728 /* ProcessingPauseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71508A0B1C2D3E4F5061728 /* ProcessingPauseTests.swift */; };
 		D3A100012FB0000100000003 /* FrameImageLoaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3A100012FB0000100000004 /* FrameImageLoaderTests.swift */; };
 		D3A1000851000000000000A1 /* OutlierWindowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3A1000851000000000000A2 /* OutlierWindowTests.swift */; };
@@ -319,6 +320,7 @@
 		4523B0000000000000000003 /* BottomBarStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BottomBarStatusTests.swift; sourceTree = "<group>"; };
 		4524B0000000000000000003 /* BottomBarButtonsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BottomBarButtonsTests.swift; sourceTree = "<group>"; };
 		4525B0000000000000000003 /* BottomBarTransportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BottomBarTransportTests.swift; sourceTree = "<group>"; };
+		4526B0000000000000000003 /* BottomBarPickersTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BottomBarPickersTests.swift; sourceTree = "<group>"; };
 		A71508A0B1C2D3E4F5061728 /* ProcessingPauseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessingPauseTests.swift; sourceTree = "<group>"; };
 		D3A100012FB0000100000004 /* FrameImageLoaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameImageLoaderTests.swift; sourceTree = "<group>"; };
 		D3A1000851000000000000A2 /* OutlierWindowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutlierWindowTests.swift; sourceTree = "<group>"; };
@@ -671,6 +673,7 @@
 				4523B0000000000000000003 /* BottomBarStatusTests.swift */,
 				4524B0000000000000000003 /* BottomBarButtonsTests.swift */,
 				4525B0000000000000000003 /* BottomBarTransportTests.swift */,
+				4526B0000000000000000003 /* BottomBarPickersTests.swift */,
 				A71508A0B1C2D3E4F5061728 /* ProcessingPauseTests.swift */,
 				D3A100012FB0000100000004 /* FrameImageLoaderTests.swift */,
 				D3A1000838000000000000A2 /* ImageDeletionTests.swift */,
@@ -1054,6 +1057,7 @@
 				4523B0000000000000000004 /* BottomBarStatusTests.swift in Sources */,
 				4524B0000000000000000004 /* BottomBarButtonsTests.swift in Sources */,
 				4525B0000000000000000004 /* BottomBarTransportTests.swift in Sources */,
+				4526B0000000000000000004 /* BottomBarPickersTests.swift in Sources */,
 				A81508A0B1C2D3E4F5061728 /* ProcessingPauseTests.swift in Sources */,
 				D3A100012FB0000100000003 /* FrameImageLoaderTests.swift in Sources */,
 				D3A1000838000000000000A1 /* ImageDeletionTests.swift in Sources */,

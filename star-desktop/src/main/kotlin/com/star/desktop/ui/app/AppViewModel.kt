@@ -349,6 +349,9 @@ class AppViewModel(
     suspend fun framePicture(index: Int, mode: com.star.proto.FrameViewMode, thumbnail: Boolean = false): androidx.compose.ui.graphics.ImageBitmap? =
         currentSequence?.loadThumb(index, mode, thumbnail)
 
+    /** The open sequence's session, null without one. */
+    val openSessionId: String? get() = currentSequence?.sessionId
+
     /** How many runs the open sequence has started, and whether one is going now (for the Gherkin runner). */
     val openRunsStarted: Int get() = currentSequence?.runsStarted ?: 0
     val openShowsProcessingModal: Boolean? get() = currentSequence?.showProcessingModal?.value

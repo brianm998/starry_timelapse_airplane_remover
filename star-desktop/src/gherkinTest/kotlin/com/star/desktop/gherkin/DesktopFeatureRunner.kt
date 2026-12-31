@@ -1920,7 +1920,9 @@ class DesktopFeatureRunner {
                 false
             }
         } catch (e: ComposeTimeoutException) {
-            throw RunnerError("timed out after ${timeoutMs / 1000}s waiting for $what ${detail()}")
+            // Printing must not hide the timeout, so a failure to print is only a missing tree.
+            val tree = runCatching { "${detail()}\n" + t.onAllNodes(isRoot()).printToString(80) }.getOrDefault("")
+            throw RunnerError("timed out after ${timeoutMs / 1000}s waiting for $what $tree")
         }
     }
 

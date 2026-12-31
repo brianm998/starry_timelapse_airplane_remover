@@ -36,6 +36,8 @@ struct MainView: View {
   let queue: DecisionQueue
   let source: any ViewerImageSource
   var corpus: CorpusBrowser?
+  var edits: MaskEditStore?
+  var saver: MaskSaver?
 
   private var showSample: ((String) -> Void)? {
     guard let corpus else { return nil }
@@ -53,7 +55,8 @@ struct MainView: View {
       VStack(spacing: 0) {
         StatusBanner(model: model)
         if model.selectedSection == .incoming {
-          IncomingView(model: model, store: store, queue: queue, source: source, showSample: showSample)
+          IncomingView(model: model, store: store, queue: queue, source: source, showSample: showSample,
+                       edits: edits, saver: saver)
         } else if let corpus {
           CorpusView(browser: corpus)
         } else {

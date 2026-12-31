@@ -13,7 +13,7 @@ A blob touching both a remove and a keep blob is remove. Labelled removals that 
 rows; they are counted and printed.
 
     python3 overlap_table.py --run SEQUENCE=STAR_TEMP_DIR ... [--labels BASE] [--out labelled.csv]
-                             [--include-unlabelled] [--gaps SEQUENCE:FIRST-LAST ...]
+                             [--include-unlabelled] [--include-trashed] [--gaps SEQUENCE:FIRST-LAST ...]
 
 STAR_TEMP_DIR is the run's star_temp_<name>; its outliers/<frame>/ holds outliers.bin and outlier_data.csv.
 BASE (default /mnt/branch/star_validated) holds <SEQUENCE>-outliers/<frame>/ with the 0.7.0 labels.
@@ -109,7 +109,7 @@ def feature_rows(path):
     return rows, dropped
 
 
-def build(runs, labels_base, out_path, include_unlabelled=False, gaps=()):
+def build(runs, labels_base, out_path, include_unlabelled=False, gaps=(), include_trashed=False):
     """runs: {sequence: star_temp dir}. Returns Counter keyed (sequence, what) with what in rows/label/source/missing."""
     counts = Counter()
     gap_set = set()
@@ -134,6 +134,8 @@ def build(runs, labels_base, out_path, include_unlabelled=False, gaps=()):
                     continue
                 rdir = odir / str(frame)
                 run_blobs = read_blobs(f"{rdir}/outliers.bin")
+                if include_trashed:  # outlier_data.csv has rows for these too
+                    run_blobs.update(read_blobs(f"{rdir}/dust.bin"))
                 labels, unbacked = label_run_blobs(lab_blobs, lab_dec, run_blobs)
                 counts[(seq, "labelled removals with no 1.0 blob")] += unbacked
                 counts[(seq, "frames")] += 1
@@ -170,10 +172,12 @@ def main(argv=None):
     ap.add_argument("--labels", default=BASE)
     ap.add_argument("--out", default="labelled.csv")
     ap.add_argument("--include-unlabelled", action="store_true")
+    ap.add_argument("--include-trashed", action="store_true",
+                    help="also label the blobs in dust.bin (the pre-filter's trash)")
     ap.add_argument("--gaps", nargs="*", default=[], metavar="SEQUENCE:FIRST-LAST")
     a = ap.parse_args(argv)
     runs = dict(r.split("=", 1) for r in a.run)
-    counts = build(runs, a.labels, a.out, a.include_unlabelled, a.gaps)
+    counts = build(runs, a.labels, a.out, a.include_unlabelled, a.gaps, a.include_trashed)
     print(report(counts))
     return 0
 

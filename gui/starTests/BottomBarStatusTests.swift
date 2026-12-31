@@ -40,7 +40,7 @@ final class BottomBarStatusTests: XCTestCase {
 
         @MainActor func settle() {
             host.layoutSubtreeIfNeeded()
-            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            RunLoop.current.runOneTurn()
             host.layoutSubtreeIfNeeded()
         }
 

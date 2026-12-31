@@ -35,9 +35,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificat
     done()
   }
 
-  /// Decisions not yet carried out are only picked up again by hand, so quitting with some asks first.
+  /// Decisions not yet carried out are only picked up again by hand, and mask edits are lost, so quitting with
+  /// either asks first.
   public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    guard let question = controller.decisions.quitQuestion else { return .terminateNow }
+    guard let question = Self.quitQuestion(controller) else { return .terminateNow }
     let alert = NSAlert()
     alert.messageText = "Quit Horizon Review?"
     alert.informativeText = question
@@ -45,6 +46,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificat
     alert.addButton(withTitle: "Cancel")
     NSApp.activate()
     return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+  }
+
+  static func quitQuestion(_ controller: AppController) -> String? {
+    let questions = [controller.decisions.quitQuestion, controller.maskEdits.unsavedQuestion].compactMap { $0 }
+    return questions.isEmpty ? nil : questions.joined(separator: " ")
   }
 
   /// The app lives on in the menu bar.
@@ -72,9 +78,11 @@ public struct HorizonReviewScene: Scene {
 
     Window("Horizon Review", id: Self.mainWindowID) {
       MainView(model: controller.model, store: controller.submissions, queue: controller.decisions,
-               source: controller.images, corpus: controller.corpus)
+               source: controller.images, corpus: controller.corpus, edits: controller.maskEdits,
+               saver: controller.maskSaver)
         .frame(minWidth: 900, minHeight: 600)
         .background(WindowTracker())
+        .background(CloseGuard(question: { controller.maskEdits.unsavedQuestion }))
         .task { await controller.scan() }
     }
     .defaultSize(width: 1200, height: 800)

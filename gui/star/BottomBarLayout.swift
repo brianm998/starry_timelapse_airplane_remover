@@ -40,6 +40,8 @@ struct BottomBarContent: Equatable {
     var mode: InteractionMode
     var isRunning: Bool
     var buttons: ProcessingButtonsLayout
+    /// The view mode when it is one the view picker does not list: the closed view menu says its name.
+    var unlistedView: FrameViewMode?
 
     @MainActor init(_ viewModel: ImageSequenceViewModel) {
         self.mode = viewModel.interactionMode
@@ -51,16 +53,18 @@ struct BottomBarContent: Equatable {
           frameCount: viewModel.frames.count,
           pendingHorizonRefinement: viewModel.hasPendingHorizonRefinement
         )
+        self.unlistedView = BottomLeftView.viewPickerModes.contains(viewModel.frameViewMode) ? nil : viewModel.frameViewMode
     }
 
     /// Stands in for any count the bar shows.
     static let worstNumber = 9999
     /// The transport as it is drawn when nothing is playing, so that pressing play does not change the level (measured;
-    /// its buttons are symbols, the same in every language).
+    /// its buttons are symbols, the same in every language).  The widest of the display scales: a 1x display rounds the
+    /// symbols up to whole points, a 2x one draws the row 2 pt narrower.
     static func transportWidth(_ level: BottomBarLevel) -> CGFloat {
-        if level < .noEnds { return 312 }
-        if level < .noSkips { return 236 }
-        return 160
+        if level < .noEnds { return 313 }
+        if level < .noSkips { return 237 }
+        return 161
     }
     /// Between the items of the right side.
     static let spacing: CGFloat = 8
@@ -88,7 +92,7 @@ struct BottomBarContent: Equatable {
 
     /// The width the whole row needs at `level`.
     @MainActor func width(_ level: BottomBarLevel) -> CGFloat {
-        leftWidth() + Self.transportWidth(level) + rightWidth(level) + BottomBarRow.gap * 2
+        leftWidth(level) + Self.transportWidth(level) + rightWidth(level) + BottomBarRow.gap * 2
     }
 
     /// The saving and loading indicator's reserved room.
@@ -121,10 +125,17 @@ struct BottomBarContent: Equatable {
         widths.reduce(0, +) + Self.spacing * CGFloat(max(0, widths.count - 1))
     }
 
-    @MainActor private func leftWidth() -> CGFloat {
-        let modes = InteractionMode.allCases.map { text([$0.localizedName]) + Self.optionPadding }
-        let views = [FrameViewMode.original, .final].map { text([BottomLeftView.viewLabel($0)]) + Self.optionPadding }
-        return sum([sum(modes), 6, text([localized("ui.with")]), sum(views), text([localized("ui.frames")])])
+    @MainActor func leftWidth(_ level: BottomBarLevel) -> CGFloat {
+        let modeNames = InteractionMode.allCases.map(\.localizedName)
+        let viewNames = BottomLeftView.viewPickerModes.map(BottomLeftView.viewLabel)
+        if level == .menus {
+            let unlisted = unlistedView.map { [$0.longName] } ?? []
+            return sum([BottomBarMenu.width(modeNames), 6, BottomBarMenu.width(viewNames + unlisted)])
+        }
+        let modes = sum(modeNames.map { text([$0]) + Self.optionPadding })
+        let views = sum(viewNames.map { text([$0]) + Self.optionPadding })
+        guard level == .full else { return sum([modes, 6, views]) }
+        return sum([modes, 6, text([localized("ui.with")]), views, text([localized("ui.frames")])])
     }
 
     @MainActor private func rightWidth(_ level: BottomBarLevel) -> CGFloat {
