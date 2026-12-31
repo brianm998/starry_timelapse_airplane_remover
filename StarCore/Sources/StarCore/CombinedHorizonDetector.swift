@@ -24,7 +24,8 @@ public enum CombinedHorizonDetector {
 
         /// Whether the flat-run repair may chain 1px-flat steps into a staircase (a9-1).  The
         /// temporal detector's guess turns it off: on a7sii it flattened real terrain.  Off, it
-        /// also skips the edge-ledge repair (`repairEdgeLedges`).
+        /// also skips the edge-ledge repair (`repairEdgeLedges`) and, in `boundedBySeed`, the
+        /// per-frame rules for a walker that left the seed's band.
         public var chainStairSteps: Bool = true
 
         /// Brush radii to try for Random Walker refinement.
@@ -411,7 +412,10 @@ public enum CombinedHorizonDetector {
             }
         }
         if let bestHorizon {
-            let bounded = boundedBySeed(bestHorizon, seed: seedY, imageHeight: imgH)
+            // Not under a prior: there the seed is bounded to it, and the walker must stay
+            // within the band of that seed.
+            let bounded = boundedBySeed(bestHorizon, seed: seedY, imageHeight: imgH,
+                                        perFrame: params.chainStairSteps && prior == nil)
             let guarded = suppressSpikes(bounded, imageWidth: imgW, imageHeight: imgH,
                                         chainSteps: params.chainStairSteps)
             bestMask = PixelatedImage(mat: PixelatedImageBridge.binaryHorizonMask(
@@ -762,7 +766,20 @@ public enum CombinedHorizonDetector {
     /// per-frame, onto cloud over glow) also moves the median, but not coherently, and stays
     /// bounded by the seed itself.
     /// Columns without an RW answer, or the seed, are left as they are.
-    static func boundedBySeed(_ line: [Int?], seed: [Int?], imageHeight: Int) -> [Int?] {
+    ///
+    /// With `perFrame` (the unguided per-frame detection) two more rules apply:
+    /// - A column where the walker climbed more than `climbedWalkerSlack` bands *above* the
+    ///   band goes to `climbedWalkerLift` of the band above its centre, not to its upper edge.
+    ///   A walker that far up is on a cloud or haze edge, and the upper edge left a ledge 3% of
+    ///   the height above the ridge (a7riii, a9-3 per-frame).  Nearer the band it is clamped to
+    ///   the edge as before, and it does not go to the centre itself: where the seed sits
+    ///   below the ridge that calls ground sky.  Below the band it is always clamped to the edge.
+    /// - On a long dead-flat stretch of seed (`flatSeedColumns`), a walker more than
+    ///   `flatSeedOverrideBands` bands from the seed is kept as it is.  Such a stretch is a base
+    ///   method's degenerate answer (DP pinned on one row), not a witness (a7sii per-frame).
+    ///   A seed flat over more than half the width is a flat horizon, and keeps its authority.
+    static func boundedBySeed(_ line: [Int?], seed: [Int?], imageHeight: Int,
+                              perFrame: Bool = false) -> [Int?] {
         let band = max(2, Int(Double(imageHeight) * seedBandFraction))
         var offsets: [Int] = []
         for (x, y) in line.enumerated() {
@@ -773,11 +790,52 @@ public enum CombinedHorizonDetector {
         let median = offsets[offsets.count / 2]
         let coherent = offsets.filter { abs($0 - median) <= band }.count
         let shift = Double(coherent) >= seedShiftCoherence * Double(offsets.count) ? median : 0
+        let flat = perFrame ? flatSeedColumns(seed) : []
         return line.enumerated().map { x, y in
             guard let y, x < seed.count, let s = seed[x] else { return y }
+            if perFrame, flat[x], Double(abs(y - s)) > flatSeedOverrideBands * Double(band) { return y }
             let centre = s + shift
+            if perFrame, Double(centre - band - y) > climbedWalkerSlack * Double(band) {
+                return centre - Int(Double(band) * climbedWalkerLift)
+            }
             return max(centre - band, min(centre + band, y))
         }
+    }
+
+    /// How far past the band's upper edge, as a fraction of the band, a per-frame walker must be
+    /// before `boundedBySeed` takes it to have climbed.
+    static let climbedWalkerSlack = 0.375
+
+    /// How far above the band's centre, as a fraction of the band, `boundedBySeed` puts a
+    /// per-frame walker that climbed.
+    static let climbedWalkerLift = 0.25
+
+    /// A stretch of seed within 1px over at least this fraction of the width (1/5) is taken as
+    /// degenerate by `boundedBySeed`.
+    static let flatSeedRunFraction = 5
+
+    /// How many seed bands the walker must be from a degenerate seed to be believed over it.
+    static let flatSeedOverrideBands = 2.5
+
+    /// The columns of `seed` on a run within 1px at least `width/flatSeedRunFraction` long; none
+    /// when such runs cover more than half the width.
+    static func flatSeedColumns(_ seed: [Int?]) -> [Bool] {
+        let n = seed.count
+        let minLen = max(2, n / flatSeedRunFraction)
+        var out = [Bool](repeating: false, count: n)
+        var x = 0
+        while x < n {
+            guard let y0 = seed[x] else { x += 1; continue }
+            var lo = y0, hi = y0, end = x
+            while end + 1 < n, let v = seed[end + 1], max(hi, v) - min(lo, v) <= 1 {
+                lo = min(lo, v); hi = max(hi, v); end += 1
+            }
+            if end - x + 1 >= minLen { for i in x...end { out[i] = true } }
+            x = end + 1
+        }
+        // Mostly flat: that is the horizon's shape, not one method failing over a stretch.
+        if out.filter({ $0 }).count > n / 2 { return [Bool](repeating: false, count: n) }
+        return out
     }
 
     private static func imgWidthOrDefault(_ w: Int) -> Int { max(w, 1) }

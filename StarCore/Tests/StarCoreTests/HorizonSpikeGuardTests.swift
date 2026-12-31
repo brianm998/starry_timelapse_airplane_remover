@@ -94,6 +94,65 @@ final class HorizonSpikeGuardTests: XCTestCase {
         XCTAssertEqual(out[90], 700 - 24)
     }
 
+    /// a7riii per-frame: the walker climbs far above a seed that is near the ridge; clamping it
+    /// to the band's upper edge left a ledge, so the per-frame path goes back towards the seed.
+    func testPerFrameBoundReturnsTowardsTheSeedWhereTheWalkerClimbsOutOfTheBand() {
+        let seed: [Int?] = (0..<100).map { 700 + $0 / 4 }
+        var walker = seed
+        for x in 0..<20 { walker[x] = seed[x]! - 100 }   // up, onto haze
+        for x in 40..<50 { walker[x] = seed[x]! + 100 }  // down: still the band's edge
+        for x in 60..<70 { walker[x] = seed[x]! - 20 }   // real terrain within the band
+        for x in 80..<90 { walker[x] = seed[x]! - 40 }   // just past it: the edge, as before
+        let out = CombinedHorizonDetector.boundedBySeed(walker, seed: seed, imageHeight: 1000,
+                                                        perFrame: true)
+        XCTAssertEqual(out[10], seed[10]! - 7)   // a quarter of the 30 row band above the seed
+        XCTAssertEqual(out[45], seed[45]! + 30)
+        XCTAssertEqual(out[65], seed[65]! - 20)
+        XCTAssertEqual(out[85], seed[85]! - 30)
+
+        let temporal = CombinedHorizonDetector.boundedBySeed(walker, seed: seed, imageHeight: 1000)
+        XCTAssertEqual(temporal[10], seed[10]! - 30)
+        XCTAssertEqual(temporal[45], seed[45]! + 30)
+    }
+
+    /// a7sii per-frame: the seed is pinned dead flat (DP) well below the ridge the walker found.
+    func testPerFrameBoundKeepsAWalkerFarFromADeadFlatSeed() {
+        var seed: [Int?] = (0..<100).map { 900 + $0 % 7 * 3 }
+        for x in 50..<100 { seed[x] = 972 }
+        var walker = seed
+        for x in 70..<90 { walker[x] = 880 }
+        let out = CombinedHorizonDetector.boundedBySeed(walker, seed: seed, imageHeight: 1000,
+                                                        perFrame: true)
+        XCTAssertEqual(out[80], 880)
+        let temporal = CombinedHorizonDetector.boundedBySeed(walker, seed: seed, imageHeight: 1000)
+        XCTAssertEqual(temporal[80], 942)
+    }
+
+    /// A real flat horizon, or a seed that is not flat (a jagged ridge): a walker that climbed
+    /// out of the band is not believed over the seed, only given `climbedWalkerLift` above it.
+    func testPerFrameBoundStillTrustsAFlatSeedNearbyAndAJaggedOne() {
+        let flat: [Int?] = Array(repeating: 800, count: 100)
+        var walker = flat
+        for x in 20..<30 { walker[x] = 750 }   // 50 rows: climbed, under 2.5 bands (75)
+        let near = CombinedHorizonDetector.boundedBySeed(walker, seed: flat, imageHeight: 1000,
+                                                         perFrame: true)
+        XCTAssertEqual(near[25], 793)
+
+        // A seed flat from edge to edge is a flat horizon, however far the walker went.
+        var climbed = flat
+        for x in 20..<30 { climbed[x] = 600 }
+        let far = CombinedHorizonDetector.boundedBySeed(climbed, seed: flat, imageHeight: 1000,
+                                                        perFrame: true)
+        XCTAssertEqual(far[25], 793)
+
+        let jagged: [Int?] = (0..<100).map { 800 + ($0 % 10) * 4 }
+        var wandering = jagged
+        for x in 20..<30 { wandering[x] = 600 }
+        let out = CombinedHorizonDetector.boundedBySeed(wandering, seed: jagged, imageHeight: 1000,
+                                                        perFrame: true)
+        XCTAssertEqual(out[25], jagged[25]! - 7)
+    }
+
     func testOpeningRemovesPointStarsAndKeepsEdge() {
         let w = 40, h = 40
         var plane = [UInt8](repeating: 0, count: w * h)
