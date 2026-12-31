@@ -8,6 +8,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import threading
 import unittest
@@ -683,6 +684,102 @@ class Commands(CommandsBase):
         for sid, item in items.items():
             self.assertIn("cannot be read", item["why_not"])
             self.assert_refused("cannot be read", id=sid, decision="reject")
+
+
+class Revise(CommandsBase):
+    """`revise`: a waiting submission's mask is replaced by `ingest revise-mask`."""
+
+    def setUp(self):
+        super().setUp()
+        plain = self.runner
+        self.revisions = []
+
+        def runner(argv, cwd=None, env=None):
+            if argv[1:3] != ["ingest", "revise-mask"]:
+                return plain(argv, cwd=cwd, env=env)
+            self.commands.append((argv, env))
+            self.revisions.append(argv)
+            if "revise-mask" in self.broken:
+                return subprocess.CompletedProcess(argv, 1, "", self.broken["revise-mask"][1])
+            folder = os.path.join(self.root, "incoming", argv[3])
+            mask = argv[argv.index("--mask") + 1]
+            backup = os.path.join(folder, "masks-submitted", os.path.basename(mask))
+            os.makedirs(os.path.dirname(backup), exist_ok=True)
+            with open(backup, "wb") as f:
+                f.write(b"submitted")
+            return subprocess.CompletedProcess(argv, 0, "reviewed again\n", "")
+
+        self.runner = runner
+
+    def revise(self, **request):
+        return self.command(["revise", "--json"], request)
+
+    def assert_nothing_done(self, expected, **request):
+        before = self.snapshot()
+        code, answer = self.revise(**request)
+        self.assertEqual((code, answer["ok"]), (1, False), answer)
+        self.assertIn(expected, answer["message"])
+        self.assertEqual((self.revisions, self.snapshot()), ([], before))
+
+    def test_a_draft_is_revised_without_github_and_answers_with_the_new_entry(self):
+        self.draft(kind="moving")
+        image = os.path.join(self.tmp, "edited.png")
+        code, answer = self.revise(id=DRAFT, mask="masks/a.tif", **{"from": image})
+        self.assertEqual((code, answer["ok"]), (0, True), answer)
+        [argv] = self.revisions
+        self.assertEqual(argv[1:], ["ingest", "revise-mask", DRAFT, "--mask", "masks/a.tif", "--from", image,
+                                    "--root", self.root])
+        self.assertEqual(self.commands[-1][1]["STAR_USE_GPU_FOR_MERGE"], "0")
+        self.assertEqual(answer["output"], "reviewed again")
+        self.assertEqual([m.get("revised", False) for m in answer["submission"]["masks"]], [True, False])
+        self.assertEqual(self.github.requests, [])
+        listed = self.listed()[0][DRAFT]
+        for key in ("camera", "camera_source", "owner_notes"):
+            self.assertEqual(answer["submission"][key], listed[key], key)
+        self.assertEqual([m.get("revised", False) for m in self.listed()[0][DRAFT]["masks"]], [True, False])
+
+    def test_revert_is_passed_on(self):
+        self.draft()
+        code, answer = self.revise(id=DRAFT, mask="masks/horizon.tiff", revert=True)
+        self.assertEqual((code, answer["ok"]), (0, True), answer)
+        self.assertEqual(self.revisions[0][4:], ["--mask", "masks/horizon.tiff", "--revert", "--root", self.root])
+        self.assertIn("Restored", answer["message"])
+
+    def test_a_drained_upload_is_revised(self):
+        self.upload()
+        code, answer = self.revise(id=SID, mask="masks/horizon.png", revert=True)
+        self.assertEqual((code, answer["ok"], len(self.revisions)), (0, True, 1), answer)
+        self.assertTrue(answer["submission"]["can_decide"], answer)
+
+    def test_an_upload_whose_release_still_exists_is_refused(self):
+        self.upload()
+        self.github.release(SID, [])
+        self.assert_nothing_done("draft release", id=SID, mask="masks/horizon.png", revert=True)
+
+    def test_an_unreachable_github_refuses_an_upload(self):
+        self.upload()
+        self.github.fail[("POST", "/graphql")] = 502
+        self.assert_nothing_done("502", id=SID, mask="masks/horizon.png", revert=True)
+        self.github.fail.clear()
+        self.token = None
+        self.assert_nothing_done("no GitHub token", id=SID, mask="masks/horizon.png", revert=True)
+
+    def test_bad_requests_are_refused(self):
+        self.draft()
+        mask = "masks/horizon.tiff"
+        self.assert_nothing_done("not waiting", id="p0-gone", mask=mask, revert=True)
+        self.assert_nothing_done("not waiting", id="../x", mask=mask, revert=True)
+        self.assert_nothing_done("no mask", id=DRAFT, mask="--root", revert=True)
+        self.assert_nothing_done("either", id=DRAFT, mask=mask)
+        self.assert_nothing_done("either", id=DRAFT, mask=mask, revert=True, **{"from": "/x.png"})
+        self.assert_nothing_done("absolute", id=DRAFT, mask=mask, **{"from": "x.png"})
+
+    def test_a_tool_that_refuses_is_answered(self):
+        self.draft()
+        self.broken["revise-mask"] = (1, "edited.png is all sky")
+        code, answer = self.revise(id=DRAFT, mask="masks/horizon.tiff", **{"from": "/edited.png"})
+        self.assertEqual((code, answer["ok"]), (1, False), answer)
+        self.assertIn("all sky", answer["output"])
 
 
 class Catalogue(CommandsBase):

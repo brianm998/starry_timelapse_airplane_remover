@@ -29,26 +29,33 @@ final class MaskEdit {
   }
 }
 
-/// The unsaved mask edits, per submission and frame, kept while the app runs.
+/// The unsaved mask edits, per submission and mask file (frames that share a mask share its edit), kept while
+/// the app runs.
 @MainActor @Observable
 public final class MaskEditStore {
-  /// Off until the edits can be saved, so that nobody loses work in them.
-  public nonisolated static let isEnabled = false
   public nonisolated static let approveBlocked = "Save or discard the mask edits first"
   public nonisolated static let queuedRefusal = "This submission has a decision queued"
+  public nonisolated static let savingRefusal = "Saving the mask…"
 
   private struct Key: Hashable {
     let submission: String
-    let frame: String
+    let mask: String
   }
 
-  public let enabled: Bool
+  /// The submissions a mask of which is being saved; editing them is locked.
+  public private(set) var saving: Set<String> = []
   /// Goes up whenever a mask has changed: what it holds is read through this.
   public private(set) var revision = 0
   @ObservationIgnored private var edits: [Key: MaskEdit] = [:]
 
-  public init(enabled: Bool = MaskEditStore.isEnabled) {
-    self.enabled = enabled
+  public init() {}
+
+  public func isSaving(_ submission: String) -> Bool {
+    saving.contains(submission)
+  }
+
+  func setSaving(_ submission: String, _ on: Bool) {
+    if on { saving.insert(submission) } else { saving.remove(submission) }
   }
 
   /// Why a submission's masks cannot be edited; nil when they can.
@@ -56,15 +63,15 @@ public final class MaskEditStore {
     queue.entry(submission) == nil ? nil : queuedRefusal
   }
 
-  func edit(_ submission: String, _ frame: String) -> MaskEdit? {
+  func edit(_ submission: String, _ file: String) -> MaskEdit? {
     _ = revision
-    return edits[Key(submission: submission, frame: frame)]
+    return edits[Key(submission: submission, mask: file)]
   }
 
-  /// The frame's edit, begun from `mask` if it has none. nil when editing is off or refused.
-  func open(_ submission: String, _ frame: String, refusal: String?, mask: () -> MaskImage) -> MaskEdit? {
-    guard enabled, refusal == nil else { return nil }
-    let key = Key(submission: submission, frame: frame)
+  /// The mask file's edit, begun from `mask` if it has none. nil when editing is refused.
+  func open(_ submission: String, _ file: String, refusal: String?, mask: () -> MaskImage) -> MaskEdit? {
+    guard refusal == nil, !isSaving(submission) else { return nil }
+    let key = Key(submission: submission, mask: file)
     if let edit = edits[key] { return edit }
     let edit = MaskEdit(mask())
     edits[key] = edit
@@ -91,8 +98,13 @@ public final class MaskEditStore {
     changed()
   }
 
-  public func isEdited(_ submission: String, _ frame: String) -> Bool {
-    edit(submission, frame)?.model.isModified ?? false
+  public func discard(submission: String, mask: String) {
+    guard edits.removeValue(forKey: Key(submission: submission, mask: mask)) != nil else { return }
+    changed()
+  }
+
+  public func isEdited(_ submission: String, _ file: String) -> Bool {
+    edit(submission, file)?.model.isModified ?? false
   }
 
   public func hasUnsaved(_ submission: String) -> Bool {
@@ -121,4 +133,6 @@ struct MaskEditContext {
   let submission: String
   /// Why editing is off; nil when it is not.
   var refusal: String?
+  /// Saving and restoring; without it there are no buttons for them.
+  var save: MaskSaveContext?
 }

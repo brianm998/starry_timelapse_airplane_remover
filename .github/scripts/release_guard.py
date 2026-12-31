@@ -10,7 +10,9 @@ On a tag `refs/tags/release/<version>` or `refs/tags/release/<version>-<build>` 
   2. the gated commit is an ancestor of origin/develop or origin/main;
   3. a pr-gate run succeeded for the gated commit;
   4. Gherkin passed, by the first of these that holds:
-     a. a `Gherkin: full` run on the gated commit (or the tagged one) succeeded;
+     a. a `Gherkin: full` run on the gated commit (or the tagged one) succeeded. Such a run may have had its macOS
+        features proved on our own Mac instead of GitHub's (its `mac-proof` job and the `gherkin-mac-local` status,
+        gherkin/README.md), with every macOS job skipped;
      b. a `Gherkin: full` run on develop succeeded on an ancestor of the gated commit, and no file changed between
         that ancestor and the gated commit matches the `on.pull_request.paths` globs of gherkin-smoke.yml (read
         from the gated commit). This is the nightly's own rule (gherkin_nightly_decide.py, whose

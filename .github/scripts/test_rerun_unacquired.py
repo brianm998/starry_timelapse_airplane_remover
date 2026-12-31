@@ -240,6 +240,57 @@ class NightlyTests(unittest.TestCase):
         self.assert_declined("unreadable", lists={"5": [{"status": "queued"}]}, **nightly())
 
 
+BUILD = "build star, stard and the validators (macos-15)"
+
+
+class MacProofTests(unittest.TestCase):
+    RERUN_FAILED = [f"repos/{REPO}/actions/runs/7/rerun-failed-jobs"]
+    RERUN_PROOF = [f"repos/{REPO}/actions/jobs/2/rerun"]
+
+    def gh(self, statuses=(), build=None, **info):
+        jobs = [build or {**job(1), "name": BUILD}, {**job(2, "success"), "name": ru.PROOF_JOB},
+                {**job(3, "skipped"), "name": "cli (macos-15)"}]
+
+        class WithStatuses(Gh):
+            def __call__(self, args):
+                if "/statuses?" in args[-1]:
+                    return 0, json.dumps(list(statuses))
+                return super().__call__(args)
+
+        return WithStatuses(jobs=jobs, tip="b" * 40, **(info or gherkin()))
+
+    @staticmethod
+    def status(state="success", login="o", context="gherkin-mac-local"):
+        return {"context": context, "state": state, "creator": {"login": login}}
+
+    def test_a_gherkin_run_proved_on_our_mac_reruns_the_proof_job(self):
+        gh = self.gh([self.status()])
+        rc, line = go(gh)
+        self.assertEqual((rc, gh.posts), (0, self.RERUN_PROOF), line)
+        self.assertIn("mac-proof", line)
+
+    def test_without_our_macs_proof_the_failed_jobs_are_rerun(self):
+        for statuses in ([], [self.status("failure")], [self.status("failure"), self.status()],
+                         [self.status(login="someone")], [self.status(context="other")]):
+            gh = self.gh(statuses)
+            rc, line = go(gh)
+            self.assertEqual((rc, gh.posts), (0, self.RERUN_FAILED), line)
+        gh = self.gh([self.status()], **nightly())
+        rc, line = go(gh)
+        self.assertEqual((rc, gh.posts), (0, self.RERUN_FAILED), line)
+
+    def test_a_dropped_linux_job_is_rerun_with_the_rest(self):
+        gh = self.gh([self.status()], build={**job(1), "name": "cli (ubuntu-24.04)"})
+        rc, line = go(gh)
+        self.assertEqual((rc, gh.posts), (0, self.RERUN_FAILED), line)
+
+    def test_our_macs_proof_never_hides_a_real_failure(self):
+        gh = self.gh([self.status()], build={**job(1, "failure", [{"name": "s"}]), "name": BUILD})
+        rc, line = go(gh)
+        self.assertEqual((rc, gh.posts), (0, []), line)
+        self.assertIn("no rerun", line)
+
+
 class SweepTests(unittest.TestCase):
     def sweep(self, gh):
         out = io.StringIO()

@@ -9,10 +9,16 @@ struct DecisionContext {
   let store: SubmissionStore
   let queue: DecisionQueue
   var edits: MaskEditStore?
+  var saver: MaskSaver?
+
+  private func isSaving(_ submission: Submission) -> Bool {
+    edits?.isSaving(submission.id) == true
+  }
 
   /// Why Approve is disabled: the form's reason, or mask edits that would be left behind.
   func approveBlocked(_ submission: Submission, _ form: DecisionForm) -> String? {
-    form.approveBlocked(submission)
+    if isSaving(submission) { return MaskEditStore.savingRefusal }
+    return form.approveBlocked(submission)
       ?? (edits?.hasUnsaved(submission.id) == true ? MaskEditStore.approveBlocked : nil)
   }
 
@@ -32,13 +38,15 @@ struct DecisionContext {
 
   /// Only asks; `confirmDeny` queues it.
   func deny(_ submission: Submission, _ form: inout DecisionForm) {
-    guard DecisionForm.cannotDecide(submission) == nil, queue.entry(submission.id) == nil else { return }
+    guard DecisionForm.cannotDecide(submission) == nil, queue.entry(submission.id) == nil, !isSaving(submission)
+    else { return }
     form.confirmingDeny = true
   }
 
   func confirmDeny(_ submission: Submission, _ form: inout DecisionForm, seen: Task<String, any Error>? = nil) {
     guard form.confirmingDeny else { return }
     form.confirmingDeny = false
+    guard !isSaving(submission) else { return }
     decide(.deny, submission, form, seen: seen)
   }
 
@@ -160,7 +168,7 @@ struct DecisionBar: View {
           context.deny(submission, &asked)
           self.form = asked
         }
-        .disabled(!submission.canDecide)
+        .disabled(!submission.canDecide || context.edits?.isSaving(submission.id) == true)
         if let reason = context.approveBlocked(submission, form) {
           if submission.canDecide, let first = form.firstLacking(in: submission) {
             Button {

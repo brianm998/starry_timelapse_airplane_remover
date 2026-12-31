@@ -423,6 +423,10 @@ final class GuiFeatureRunner {
         if let floor = ProcessInfo.processInfo.environment["STAR_SYSTEM_FLOOR_MB"], !floor.isEmpty {
             app.launchEnvironment["STAR_SYSTEM_FLOOR_MB"] = floor
         }
+        // a Mac that cannot run the GPU median merge says so here; without this the app under test ignores the setting
+        if let merge = ProcessInfo.processInfo.environment["STAR_USE_GPU_FOR_MERGE"], !merge.isEmpty {
+            app.launchEnvironment["STAR_USE_GPU_FOR_MERGE"] = merge
+        }
         // The app keeps its preferences in $HOME/.star.userprefs.json. A test must neither read nor write the real one: a "don't ask me
         // again" answered on this machine once skipped the render prompt and with it the video the feature asked for.
         let home = scratch.appendingPathComponent("home")

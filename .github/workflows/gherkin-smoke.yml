@@ -93,6 +93,8 @@ jobs:
     permissions:
       contents: write
       actions: read
+      # gherkin.yml's mac-proof job reads commit statuses
+      statuses: read
     uses: ./.github/workflows/gherkin.yml
     with:
       smoke: true

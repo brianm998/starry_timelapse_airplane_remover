@@ -20,6 +20,11 @@ Each workflow's per-ref concurrency group keeps only one pending run, so a rerun
     develop, no newer run with the same title exists, and it is at most MAX_AGE old (its artifacts last 3 days).
 Anything unreadable means no rerun. MASON's mason/** branches are its own and are never touched.
 
+When our own Mac has proved the macOS features of a full Gherkin run's commit (a `gherkin-mac-local` status, posted by
+gherkin/mac_local.py) and only macOS jobs were dropped, the run's `mac-proof` job is rerun instead of its failed jobs:
+it reads the status anew and the macOS jobs, which depend on it, are skipped. `--mac-proof SHA` prints `true` or
+`false`: whether that commit is proved, which is what `mac-proof` itself asks.
+
 `--sweep` looks at the newest run of each nightly check, in case no `workflow_run` event came for it (the full Gherkin
 run is dispatched with GITHUB_TOKEN), and leaves a run alone until it has been complete for SETTLE.
 
@@ -45,6 +50,8 @@ FULL_GHERKIN = "Gherkin: full"  # also gherkin_nightly_decide.py's FULL_TITLE
 NIGHTLIES = (NIGHTLY_WORKFLOW, GHERKIN_WORKFLOW)
 MAX_AGE = timedelta(hours=48)
 SETTLE = timedelta(minutes=15)
+PROOF_CONTEXT = "gherkin-mac-local"  # the commit status gherkin/mac_local.py posts
+PROOF_JOB = "macOS features proved on our Mac"  # the name of gherkin.yml's mac-proof job
 
 
 class Unreadable(Exception):
@@ -202,6 +209,46 @@ def decide(run, repo, run_id, now):
     return True, f"{why} (attempt {attempt}, {sha[:10]})"
 
 
+def statuses(run, repo, sha):
+    """Every commit status of a sha, newest first (GitHub's order)."""
+    page = 1
+    while True:
+        batch = gh_json(run, f"repos/{repo}/commits/{sha}/statuses?per_page=100&page={page}", list)
+        if not all(isinstance(s, dict) for s in batch):
+            raise Unreadable(f"the statuses of {sha} have an unexpected shape")
+        yield from batch
+        if len(batch) < 100:
+            return
+        page += 1
+
+
+def mac_proof(run, repo, sha):
+    """Whether the newest `gherkin-mac-local` status of sha is a success posted by the repository's owner."""
+    newest = next((s for s in statuses(run, repo, sha) if s.get("context") == PROOF_CONTEXT), None)
+    if newest is None or newest.get("state") != "success":
+        return False
+    return (newest.get("creator") or {}).get("login") == repo.split("/")[0]
+
+
+def proof_job(run, repo, run_id):
+    """The id of the run's mac-proof job, when rerunning it is how to finish this run; else None (rerun the failed jobs).
+
+    Only for a full Gherkin run whose every failed job is a macOS one and whose commit is proved: a dropped Linux or
+    Windows job does not depend on mac-proof, so rerunning that alone would leave it failed."""
+    try:
+        info = gh_json(run, f"repos/{repo}/actions/runs/{run_id}")
+        if workflow_path(info) != GHERKIN_WORKFLOW or not is_nightly(info):
+            return None
+        jobs = all_jobs(run, repo, run_id, info.get("run_attempt"))
+        if any("macos" not in str(j.get("name")).lower() for j in jobs if j.get("conclusion") not in OK_JOB):
+            return None
+        if not mac_proof(run, repo, info.get("head_sha")):
+            return None
+        return next((j.get("id") for j in jobs if j.get("name") == PROOF_JOB), None)
+    except Unreadable:
+        return None
+
+
 def handle(run, repo, run_id, now, dry_run):
     """Decide about one run and act. Returns the exit code."""
     head = f"rerun-unacquired: run {run_id}:"
@@ -213,14 +260,19 @@ def handle(run, repo, run_id, now, dry_run):
     if not rerun:
         print(f"{head} no rerun: {reason}")
         return 0
+    job = proof_job(run, repo, run_id)
+    if job is None:
+        what, path = "the failed jobs", f"repos/{repo}/actions/runs/{run_id}/rerun-failed-jobs"
+    else:
+        what, path = "the mac-proof job (our Mac proved the macOS features)", f"repos/{repo}/actions/jobs/{job}/rerun"
     if dry_run:
-        print(f"{head} would rerun the failed jobs (dry run): {reason}")
+        print(f"{head} would rerun {what} (dry run): {reason}")
         return 0
-    rc, _ = run(["gh", "api", "-X", "POST", f"repos/{repo}/actions/runs/{run_id}/rerun-failed-jobs"])
+    rc, _ = run(["gh", "api", "-X", "POST", path])
     if rc != 0:
         print(f"::error::{head} GitHub refused the rerun: {reason}")
         return 1
-    print(f"{head} rerunning the failed jobs: {reason}")
+    print(f"{head} rerunning {what}: {reason}")
     return 0
 
 
@@ -252,9 +304,18 @@ def main(argv=None, run=default_run, now=None):
     what = ap.add_mutually_exclusive_group(required=True)
     what.add_argument("--run-id", type=int)
     what.add_argument("--sweep", action="store_true", help="look at the newest run of each nightly macOS check")
+    what.add_argument("--mac-proof", metavar="SHA", help="print true if our Mac proved this commit, else false")
     ap.add_argument("--dry-run", action="store_true", help="decide and print, rerun nothing")
     args = ap.parse_args(argv)
     now = now or datetime.now(timezone.utc)
+    if args.mac_proof:
+        try:
+            proved = mac_proof(run, args.repo, args.mac_proof)
+        except Unreadable as e:
+            print(f"rerun-unacquired: no proof, GitHub was unreadable: {e}", file=sys.stderr)
+            proved = False
+        print("true" if proved else "false")
+        return 0
     if args.sweep:
         return sweep(run, args.repo, now, args.dry_run)
     return handle(run, args.repo, args.run_id, now, args.dry_run)

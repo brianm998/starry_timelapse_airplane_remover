@@ -45,7 +45,7 @@ and a selection; it knows nothing about submissions or samples.
 - The selection is `AppModel.selectedSubmission`, which a notification click also sets. It is dropped when the
   submission leaves the list.
 - A duplicate's "Show" link opens that sample in the Corpus section.
-- Editing masks is not here yet.
+- Masks can be edited and saved: see "The mask editor".
 
 ## Deciding
 
@@ -79,20 +79,24 @@ and a selection; it knows nothing about submissions or samples.
 
 ## The mask editor
 
-Switched off (`MaskEditStore.isEnabled`) until the edits can be saved, so that nobody loses work in it.
-
 "Edit mask" above the viewer edits the selected frame's mask. Corpus samples and submissions with a queued decision
 cannot be edited.
 
 - **Sky brush**, **Ground brush**: round, sized in screen points, `[` and `]` change it, Option swaps the two while
   held. **Line**: draw the horizon freehand; on release each column it crosses is sky above and ground below, the
   last pass winning.
-- A drag is one undo step (Command-Z, Shift-Command-Z); "Revert to submitted" is one too. Pan with Space-drag or a
-  two-finger scroll. The submitted edge stays as a dashed line.
-- Unsaved edits are kept per submission and frame while the app runs, marked in the strip. They disable Approve, and
+- A drag is one undo step (Command-Z, Shift-Command-Z); "Revert to saved" is one too. Pan with Space-drag or a
+  two-finger scroll. The edge as opened stays as a dashed line.
+- Unsaved edits are kept per submission and mask file (frames that share a mask share the edit) while the app runs, marked in the strip. They disable Approve, and
   closing the window or quitting asks first. An approved or denied submission's edits are dropped.
 
-`MaskEditModel` (the pixels and the undo tiles, no view code), `MaskEditStore` (the unsaved edits), `ViewerEditing`
+- **Save mask** (Command-S) writes the selected frame's mask as a PNG into a private temporary folder and runs
+  `review.py revise --json`, which replaces the mask on the NAS and runs the checks again. Editing and deciding are
+  locked meanwhile. On success the mask is loaded again, the undo stack is gone and the new checks show; on failure
+  the edits stay and the reason is shown.
+- A mask saved earlier says "mask edited" and has **Restore submitted mask…**, which asks first.
+
+`MaskSaver` (saving and restoring), `MaskEditModel` (the pixels and the undo tiles, no view code), `MaskEditStore` (the unsaved edits), `ViewerEditing`
 (the gestures) and `EditLayer` (drawing, a tile at a time).
 
 ## Install

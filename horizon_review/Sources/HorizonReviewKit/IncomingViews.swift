@@ -15,6 +15,7 @@ struct IncomingView: View {
   /// The cameras to suggest, and the listing that brings more of them.
   var cameras: () -> [String] = { [] }
   var loadCameras: () async -> Void = {}
+  var saver: MaskSaver?
 
   var body: some View {
     VStack(spacing: 0) {
@@ -41,7 +42,8 @@ struct IncomingView: View {
           Group {
             if let submission = store.selected {
               SubmissionDetailView(submission: submission, source: source,
-                                   decisions: .init(model: model, store: store, queue: queue, edits: edits),
+                                   decisions: .init(model: model, store: store, queue: queue, edits: edits,
+                                                     saver: saver),
                                    showSample: showSample, edits: store.edits, cameras: cameras())
                 .id(submission.id)
                 .task { await loadCameras() }

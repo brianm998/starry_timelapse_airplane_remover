@@ -17,7 +17,9 @@ struct SubmissionDetailView: View {
   private var editing: MaskEditContext? {
     decisions.edits.map {
       MaskEditContext(store: $0, submission: submission.id,
-                      refusal: MaskEditStore.refusal(submission.id, queue: decisions.queue))
+                      refusal: $0.isSaving(submission.id) ? MaskEditStore.savingRefusal
+                        : MaskEditStore.refusal(submission.id, queue: decisions.queue),
+                      save: decisions.saver.map { MaskSaveContext(saver: $0, submission: submission) })
     }
   }
 
@@ -53,6 +55,9 @@ struct SubmissionInfoView: View {
           Button("Open issue on GitHub") { openURL(link) }
         }
         FolderButtons(folder: submission.folder)
+        if submission.masks.contains(where: { $0.revised == true }) {
+          Label("mask edited", systemImage: "pencil.circle.fill").foregroundStyle(.orange)
+        }
       }
       if let edits {
         CatalogFields(id: submission.id, values: submission.catalog, cameras: cameras, edits: edits)

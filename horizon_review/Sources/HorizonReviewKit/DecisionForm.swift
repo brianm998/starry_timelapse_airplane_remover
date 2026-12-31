@@ -82,6 +82,11 @@ struct DecisionForm: Equatable {
     old.canDecide = new.canDecide
     old.whyNot = new.whyNot
     old.issueURL = new.issueURL
+    // a saved mask keeps the choices
+    old.maskRevision = new.maskRevision
+    var new = new
+    for index in old.masks.indices { old.masks[index].revised = nil }
+    for index in new.masks.indices { new.masks[index].revised = nil }
     return old == new
   }
 
