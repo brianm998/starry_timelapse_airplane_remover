@@ -16,10 +16,13 @@ public struct Submission: Identifiable, Equatable, Sendable {
   public struct Mask: Equatable, Sendable, Decodable {
     public var appliesTo: String
     public var file: String
+    /// The values it would be accepted with; the precision is "" when there is none.
+    public var precision: String?
+    public var tags: [String]?
 
     enum CodingKeys: String, CodingKey {
       case appliesTo = "applies_to"
-      case file
+      case file, precision, tags
     }
   }
 

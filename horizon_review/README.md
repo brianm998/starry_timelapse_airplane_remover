@@ -46,6 +46,11 @@ and a selection; it knows nothing about submissions or samples.
 
 - Below the submission: precision (the submitter's choice preselected, else none), tags, Approve (Command-Return) and
   Deny, which asks first: denying deletes the files on the NAS for good.
+- A moving submission with more than one mask also has a scope switch: All frames sets every frame (where they differ
+  it says "Mixed"), This frame follows the viewer. The strip marks approximate and changed frames. Approve needs a
+  precision for every frame; the hint beside it shows the first that lacks one. `frames` is sent only when a frame
+  differs from the others or from what was submitted. Changes are kept until decided or the submission changes;
+  "Reset to submitted" undoes them.
 - `DecisionQueue` runs `review.py decide --json` for one decision at a time, in the order they were made. A waiting one
   can be taken back. After a button the next undecided submission is selected.
 - A failed one stays with its message and output until it is retried or dropped; nothing is retried by itself. A
