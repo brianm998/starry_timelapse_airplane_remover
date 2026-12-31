@@ -170,6 +170,13 @@ final class BottomBarTransportTests: XCTestCase {
             let hosted = Hosted(Transport(level: level), model())
             defer { hosted.close() }
             let width = hosted.host.fittingSize.width
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            hosted.host.layoutSubtreeIfNeeded()
+            let measured = "DIAG4893 \(level) short \(width) long \(hosted.host.fittingSize.width) "
+              + "windowScale \(hosted.window.backingScaleFactor) mainScale \(NSScreen.main?.backingScaleFactor ?? 0) "
+              + "screens \(NSScreen.screens.map(\.backingScaleFactor))"
+            print(measured)
+            XCTFail(measured)
             XCTAssertLessThanOrEqual(width, BottomBarContent.transportWidth(level), "\(level)")
             // and it is that width, not a generous guess
             XCTAssertEqual(width, BottomBarContent.transportWidth(level), accuracy: 2, "\(level)")
