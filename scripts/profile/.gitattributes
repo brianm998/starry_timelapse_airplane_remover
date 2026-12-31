@@ -1,0 +1,2 @@
+# A blank context line in a unified diff is one space, which `git diff --check` reports.
+*.patch -whitespace

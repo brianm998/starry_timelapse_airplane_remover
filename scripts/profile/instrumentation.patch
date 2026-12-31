@@ -1,0 +1,386 @@
+diff --git a/StarCore/Sources/StarCore/FrameGraphBuilder.swift b/StarCore/Sources/StarCore/FrameGraphBuilder.swift
+index 73bcceded..0cd5f8b14 100644
+--- a/StarCore/Sources/StarCore/FrameGraphBuilder.swift
++++ b/StarCore/Sources/StarCore/FrameGraphBuilder.swift
+@@ -1768,6 +1768,8 @@ public final actor FrameGraphBuilder {
+                 let memoryStats = await MemoryMonitor.shared.stats()
+                 Log.i(memoryStats)
+             }
++            let pool = GPUOps.texturePoolStats
++            Log.i("PROF texture pool: hits=\(pool.hits) misses=\(pool.misses) heldMB=\(pool.heldBytes >> 20)")
+             Log.i(DecodedFrameStore.shared.statsLine(frames: outputFrameCount))
+             await trimAfterRun()
+             closure(errors.elements())
+diff --git a/StarCore/Sources/StarCore/FrameHorizonProcessor.swift b/StarCore/Sources/StarCore/FrameHorizonProcessor.swift
+index a781ddccd..83415df1e 100644
+--- a/StarCore/Sources/StarCore/FrameHorizonProcessor.swift
++++ b/StarCore/Sources/StarCore/FrameHorizonProcessor.swift
+@@ -1,6 +1,7 @@
+ import Foundation
+ import StarCppBridge
+ import logging
++import StarCpp
+ 
+ /*
+ 
+@@ -302,6 +303,8 @@ final public actor FrameHorizonProcessor {
+     /// - Returns: whether there was a line to draw, and it was written.
+     func saveHorizonConsensusImage() async -> Bool {
+         guard let mask = await horizonConsensusMask() else { return false }
++        let profStart = star_prof_now()
++        defer { star_prof_add("consensus_mask.write", star_prof_now() - profStart) }
+         do {
+             try await imageAccessor.save(mask.image, frameIndex: frameIndex,
+                                          as: .consensusHorizon, atSizes: await outputSizes,
+diff --git a/StarCore/Sources/StarCore/NativeWork.swift b/StarCore/Sources/StarCore/NativeWork.swift
+index be24856cc..ac1525d55 100644
+--- a/StarCore/Sources/StarCore/NativeWork.swift
++++ b/StarCore/Sources/StarCore/NativeWork.swift
+@@ -1,5 +1,6 @@
+ import Foundation
+ import logging
++import StarCpp
+ 
+ /// Runs blocking native work — OpenCV, and the C++ bridge generally — off
+ /// Swift's cooperative thread pool.
+@@ -89,7 +90,9 @@ public enum NativeWork {
+     /// Runs `work` even for a cancelled task, in its turn: for short items, and for those whose
+     /// result the caller cannot do without.  Heavy work uses `runUnlessCancelled`.
+     public static func run<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
++        let profAsked = star_prof_now()
+         await gate.acquireIgnoringCancellation()
++        star_prof_add("cpu.wait_for_cpu_slot", star_prof_now() - profAsked)
+         defer { gate.release() }
+         let itemQoS = currentQoS
+         return await withCheckedContinuation { continuation in
+@@ -111,7 +114,11 @@ public enum NativeWork {
+     public static func runUnlessCancelled<T: Sendable>(
+       _ work: @escaping @Sendable () throws -> T
+     ) async throws -> T {
++        let profAsked = star_prof_now()
++        let profQueued = gate.waiting
+         guard await gate.acquire() else { throw CancellationError() }
++        star_prof_add("cpu.wait_for_cpu_slot", star_prof_now() - profAsked)
++        star_prof_add("cpu.queue_depth_at_ask.n", UInt64(profQueued))
+         defer { gate.release() }
+         let itemQoS = currentQoS
+         return try await withCheckedThrowingContinuation { continuation in
+diff --git a/StarCpp/Sources/StarCpp/AKAZEDetector.cpp b/StarCpp/Sources/StarCpp/AKAZEDetector.cpp
+index 3bbf0135b..4c8857653 100644
+--- a/StarCpp/Sources/StarCpp/AKAZEDetector.cpp
++++ b/StarCpp/Sources/StarCpp/AKAZEDetector.cpp
+@@ -44,6 +44,7 @@
+ // through Compute_Descriptors below take a built pyramid and do not care how
+ // its images were produced.
+ #include "AKAZEDetector.h"
++#include "StarProf.h"
+ #include "GPUOps_C.h"
+ #include "MatWrapper.h"
+ #include "MatWrapperImpl.hpp"
+@@ -807,17 +808,22 @@ bool detectAndComputeImpl(const cv::Mat &img8u, const cv::Mat &mask, int maxKeyp
+     allocateMemoryEvolution(grayFloat.cols, grayFloat.rows, evolution, tsteps);
+     if (evolution.empty()) return false;
+ 
+-    bool built = useGPU ? buildPyramidGPU(grayFloat, evolution, tsteps)
+-                        : buildPyramidReference(grayFloat, evolution, tsteps);
++    StarProfScope profWhole("akaze.total");
++    bool built;
++    {
++        StarProfScope prof(useGPU ? "akaze.pyramid.gpu" : "akaze.pyramid.cpu");
++        built = useGPU ? buildPyramidGPU(grayFloat, evolution, tsteps)
++                       : buildPyramidReference(grayFloat, evolution, tsteps);
++    }
+     if (!built) return false;
+ 
+-    computeDeterminantHessianResponse(evolution);
++    { StarProfScope prof("akaze.determinant"); computeDeterminantHessianResponse(evolution); }
+ 
+     std::vector<cv::Mat> keypointsByLayer;
+-    findScaleSpaceExtrema(evolution, threshold, keypointsByLayer);
++    { StarProfScope prof("akaze.extrema"); findScaleSpaceExtrema(evolution, threshold, keypointsByLayer); }
+ 
+     keypoints.clear();
+-    doSubpixelRefinement(evolution, keypointsByLayer, keypoints);
++    { StarProfScope prof("akaze.subpixel"); doSubpixelRefinement(evolution, keypointsByLayer, keypoints); }
+ 
+     if (!mask.empty()) cv::KeyPointsFilter::runByPixelsMask(keypoints, mask);
+     if (maxKeypoints > 0) cv::KeyPointsFilter::retainBest(keypoints, maxKeypoints);
+@@ -826,10 +832,10 @@ bool detectAndComputeImpl(const cv::Mat &img8u, const cv::Mat &mask, int maxKeyp
+     // every candidate before them: neither filter reads the angle (the mask test uses the
+     // position, the cap ranks by response), so this gives the same keypoints with the same
+     // angles for the cost of only the survivors.
+-    for (auto &kp : keypoints) computeMainOrientation(kp, evolution);
++    { StarProfScope prof("akaze.orientation"); for (auto &kp : keypoints) computeMainOrientation(kp, evolution); }
+ 
+     keypoints.shrink_to_fit();
+-    computeDescriptors(evolution, keypoints, descriptors);
++    { StarProfScope prof("akaze.descriptors"); computeDescriptors(evolution, keypoints, descriptors); }
+     return true;
+ }
+ 
+diff --git a/StarCpp/Sources/StarCpp/ImageAligner.cpp b/StarCpp/Sources/StarCpp/ImageAligner.cpp
+index 2132d396a..6a7049a21 100644
+--- a/StarCpp/Sources/StarCpp/ImageAligner.cpp
++++ b/StarCpp/Sources/StarCpp/ImageAligner.cpp
+@@ -1,5 +1,6 @@
+ // ImageAligner.cpp — Pure C++ implementation of image alignment operations
+ #include "ImageAligner.h"
++#include "StarProf.h"
+ #include "ImageCache_C.h"
+ #include "GPUOps_C.h"
+ #include "MatWrapper.h"
+@@ -78,6 +79,7 @@ static MatWrapperRef medianImageFromMats(const std::vector<cv::Mat>& mats,
+                                           const cv::Mat &misses = cv::Mat(),
+                                           bool useGPU = false) {
+     if (mats.empty()) return wrap(cv::Mat());
++    StarProfScope prof(useGPU ? "median.gpu_requested" : "median.cpu");
+ 
+     const cv::Mat& first = mats[0];
+     int rows = first.rows, cols = first.cols, ch = first.channels(), depth = first.depth();
+@@ -2670,6 +2672,7 @@ static MatWrapperRef homographyForOffset(int offset, const int *keys,
+ }
+ 
+ static cv::Mat warpInto(const cv::Mat &src, const cv::Mat &H, bool useGPU) {
++    StarProfScope prof(useGPU ? "warp.gpu_requested" : "warp.cpu");
+     // Zero means "this neighbour has no sample here" to the merge downstream, and every
+     // destination pixel the warp does not cover has to end up saying exactly that.
+     //
+@@ -2766,6 +2769,7 @@ static cv::Mat warpInto(const cv::Mat &src, const cv::Mat &H, bool useGPU) {
+ // maps only.  Not under `useGPU`: there the probe goes through the GPU warp, which draws a
+ // partly covered pixel its own way, and has to agree with the image that warp produced.
+ static cv::Mat warpCoverage(const cv::Mat &probe, const cv::Mat &H, bool useGPU) {
++    StarProfScope prof(useGPU ? "coverage.gpu_requested" : "coverage.cpu");
+ #ifdef STAR_EXACT_WARP
+     if (!useGPU && exactwarp::enabled() && probe.type() == CV_8UC1 &&
+         exactwarp::coverageApplies(probe.size(), H))
+@@ -3433,6 +3437,7 @@ static inline float parabola(float m, float z, float p) {
+ // exists.
+ static bool searchTile(const cv::Mat &baseBp, const LowLayer &nb, int ty0, int tx0,
+                        int py, int px, int radius, float &outDy, float &outDx, float &outPeak) {
++    StarProfScope prof("cloud.searchTile");
+     const int H = baseBp.rows, W = baseBp.cols;
+     const int r0 = std::max(0, ty0 + py - radius), r1 = std::min(H, ty0 + py + radius + kTile);
+     const int c0 = std::max(0, tx0 + px - radius), c1 = std::min(W, tx0 + px + radius + kTile);
+@@ -3477,6 +3482,7 @@ static bool searchTile(const cv::Mat &baseBp, const LowLayer &nb, int ty0, int t
+ // tile, already rounded.  A tile with no sky in it is left unmeasured.
+ static Grid measureGrid(const cv::Mat &baseBp, const LowLayer &nb, const TileGrid &tg,
+                         const Grid *pred, int radius, int stride = 1) {
++    StarProfScope prof("cloud.velocity_search_wall");
+     Grid g;
+     g.init(tg.ny, tg.nx);
+     cv::parallel_for_(cv::Range(0, tg.ny * tg.nx), [&](const cv::Range &rg) {
+@@ -4068,6 +4074,7 @@ static bool cloudAwareRefine(cv::Mat &merged, const cv::Mat &base, int baseFrame
+         // Here, and not up with the setup, because it is eight full frame warps and only
+         // a frame that gets this far needs it.
+         if (starMisses.empty()) {
++            StarProfScope prof("cloud.coverage_after_gpu_star_merge");
+             starMisses = cv::Mat::zeros(H, W, CV_8U);
+             for (const auto &n : nbs) {
+                 cv::Mat covered = warpCoverage(probeFull, n.H, false);
+@@ -4463,6 +4470,7 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
+             (rowStart > 0 || rowEnd < base.rows) &&
+             !useGPU && !stream && !includeAll && !cloudAware && baseSky.empty() &&
+             exactwarp::enabled()) {
++            StarProfScope prof("earth.band_merge_cpu");
+             MatWrapperRef banded = nullptr;
+             if (alignAndMergeBand(base, baseFrameIndex, neighbors, neighborCount, homographyKeys,
+                                   homographyValues, homographyCount, outlierThreshold,
+@@ -4506,6 +4514,7 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
+         // pixel and never asks about coverage: an empty plane says "no holes".
+         cv::Mat misses, coverageProbe;
+         if (!includeAll) {
++            StarProfScope prof(useGPU ? "planes.filled_before_gpu_merge" : "planes.filled_before_cpu_merge");
+             misses = cv::Mat::zeros(base.rows, base.cols, CV_8U);
+             coverageProbe = cv::Mat(base.rows, base.cols, CV_8U, cv::Scalar(255));
+         }
+@@ -4569,6 +4578,7 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
+                 exactwarp::applies(source, H->mat)) {
+                 warped = cv::Mat::zeros(source.size(), source.type());
+                 if (!includeAll) covered = cv::Mat::zeros(warped.size(), CV_8UC1);
++                StarProfScope prof("warp.exact_cpu");
+                 exactwarp::warp(source, H->mat, warped, includeAll ? nullptr : &covered);
+             } else
+ #endif
+diff --git a/StarCpp/Sources/StarCpp/MatWrapper.cpp b/StarCpp/Sources/StarCpp/MatWrapper.cpp
+index 59125c89b..24b982668 100644
+--- a/StarCpp/Sources/StarCpp/MatWrapper.cpp
++++ b/StarCpp/Sources/StarCpp/MatWrapper.cpp
+@@ -1,4 +1,5 @@
+ // MatWrapper.cpp — Pure C++ implementation of MatWrapper C API
++#include "StarProf.h"
+ #include "MatWrapper.h"
+ #include "MatWrapperImpl.hpp"
+ #include "logging_impl.hpp"
+@@ -390,6 +391,9 @@ bool mat_wrapper_tiff_is_fast_readable(const char *filename) {
+ }
+ 
+ MatWrapperRef mat_wrapper_load(const char *filename) {
++    const bool profHorizon = filename && std::string(filename).find("horizon") != std::string::npos;
++    if (profHorizon) star_prof_key("decode.horizon_mask", filename);
++    StarProfScope prof(profHorizon ? "decode.horizon_mask" : "decode.other");
+     try {
+         cv::Mat img;
+         const TiffDirectLayout direct = tiffProbeDirect(filename);
+diff --git a/StarCpp/Sources/StarCpp/SIFTDetector.cpp b/StarCpp/Sources/StarCpp/SIFTDetector.cpp
+index 76dc6790e..9466b79dd 100644
+--- a/StarCpp/Sources/StarCpp/SIFTDetector.cpp
++++ b/StarCpp/Sources/StarCpp/SIFTDetector.cpp
+@@ -43,6 +43,7 @@
+ //     Metal handler (GPUOps.swift) instead. Comparing this against the
+ //     reference backend isolates what the GPU pyramid itself changes.
+ #include "SIFTDetector.h"
++#include "StarProf.h"
+ #include "GPUOps_C.h"
+ #include "MatWrapper.h"
+ #include "MatWrapperImpl.hpp"
+@@ -619,6 +620,8 @@ bool detectAndComputeImpl(const cv::Mat &img8u, const cv::Mat &mask, int nfeatur
+     if (nOctaves <= 0) return false;
+ 
+     std::vector<cv::Mat> gpyr;
++    StarProfScope profWhole("sift.total");
++    const uint64_t profPyramid = star_prof_now();
+ 
+     if (useGPU) {
+         GPUSiftPyramidFunc gpuPyramid = gpu_ops_get_sift_pyramid_handler();
+@@ -646,6 +649,7 @@ bool detectAndComputeImpl(const cv::Mat &img8u, const cv::Mat &mask, int nfeatur
+         gpyr = buildGaussianPyramidReference(base, nOctaves, kNOctaveLayers, kSigma);
+     }
+ 
++    star_prof_add(useGPU ? "sift.pyramid.gpu" : "sift.pyramid.cpu", star_prof_now() - profPyramid);
+     std::vector<cv::Mat> dogpyr = buildDoGPyramid(gpyr, kNOctaveLayers);
+ 
+     const int threshold = cvFloor(0.5 * kContrastThreshold / kNOctaveLayers * 255.0);
+diff --git a/StarCpp/Sources/StarCpp/StarProf.cpp b/StarCpp/Sources/StarCpp/StarProf.cpp
+new file mode 100644
+index 000000000..820c4538c
+--- /dev/null
++++ b/StarCpp/Sources/StarCpp/StarProf.cpp
+@@ -0,0 +1,50 @@
++#include "StarProf.h"
++#include <chrono>
++#include <cstdio>
++#include <cstdlib>
++#include <map>
++#include <mutex>
++#include <set>
++#include <string>
++#include <algorithm>
++
++namespace {
++struct Total { uint64_t n = 0, sum = 0, min = UINT64_MAX, max = 0; };
++struct State {
++    std::mutex lock;
++    std::map<std::string, Total> totals;
++    std::map<std::string, std::set<std::string>> keys;
++};
++State &state() { static State *s = new State; return *s; }
++void dump() {
++    const char *path = std::getenv("STAR_PROF_OUT");
++    if (!path) return;
++    FILE *f = std::fopen(path, "w");
++    if (!f) return;
++    std::lock_guard<std::mutex> hold(state().lock);
++    std::fprintf(f, "name\tcalls\ttotal\tmin\tmax\n");
++    for (auto &e : state().totals)
++        std::fprintf(f, "%s\t%llu\t%llu\t%llu\t%llu\n", e.first.c_str(),
++                     (unsigned long long)e.second.n, (unsigned long long)e.second.sum,
++                     (unsigned long long)e.second.min, (unsigned long long)e.second.max);
++    for (auto &e : state().keys)
++        std::fprintf(f, "%s.distinct\t%llu\t0\t0\t0\n", e.first.c_str(), (unsigned long long)e.second.size());
++    std::fclose(f);
++}
++struct AtExit { AtExit() { std::atexit(dump); } };
++}
++
++extern "C" uint64_t star_prof_now(void) {
++    return (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(
++        std::chrono::steady_clock::now().time_since_epoch()).count();
++}
++extern "C" void star_prof_add(const char *name, uint64_t value) {
++    static AtExit hook;
++    std::lock_guard<std::mutex> hold(state().lock);
++    Total &t = state().totals[name];
++    t.n++; t.sum += value; t.min = std::min(t.min, value); t.max = std::max(t.max, value);
++}
++extern "C" void star_prof_key(const char *name, const char *key) {
++    std::lock_guard<std::mutex> hold(state().lock);
++    state().keys[name].insert(key);
++}
+diff --git a/StarCpp/Sources/StarCpp/include/StarProf.h b/StarCpp/Sources/StarCpp/include/StarProf.h
+new file mode 100644
+index 000000000..7e05f1ebf
+--- /dev/null
++++ b/StarCpp/Sources/StarCpp/include/StarProf.h
+@@ -0,0 +1,18 @@
++// Temporary profiling counters (scripts/profile/instrumentation.patch). Never committed to the product.
++#pragma once
++#include <stdint.h>
++#ifdef __cplusplus
++extern "C" {
++#endif
++uint64_t star_prof_now(void);
++// Adds one call of `value` nanoseconds (or a count/bytes for names ending in ".n"/".bytes").
++void star_prof_add(const char *name, uint64_t value);
++void star_prof_key(const char *name, const char *key);   // counts distinct keys
++#ifdef __cplusplus
++}
++struct StarProfScope {
++    const char *name; uint64_t start;
++    explicit StarProfScope(const char *n) : name(n), start(star_prof_now()) {}
++    ~StarProfScope() { star_prof_add(name, star_prof_now() - start); }
++};
++#endif
+diff --git a/StarCpp/Sources/StarCppBridge/GPUOps.swift b/StarCpp/Sources/StarCppBridge/GPUOps.swift
+index f54abaeb3..8c161895e 100644
+--- a/StarCpp/Sources/StarCppBridge/GPUOps.swift
++++ b/StarCpp/Sources/StarCppBridge/GPUOps.swift
+@@ -695,7 +695,11 @@ private final class MetalGPUBackend: @unchecked Sendable {
+     /// Runs `body` inside `gpuSlots`. Every public entry point below must go
+     /// through this rather than calling into Metal directly.
+     private func withGPUSlot<T>(merge: Bool = false, _ body: () -> T) -> T {
++        // Is the caller holding a CPU slot (NativeWork's queue)?
++        let profSlot = String(cString: __dispatch_queue_get_label(nil)) == "star.native-work" ? "cpuslot" : "other"
++        let profAsked = star_prof_now()
+         GPUOps.gate.acquire()
++        star_prof_add("gpu.\(profSlot).wait_for_gpu_slot", star_prof_now() - profAsked)
+         defer { GPUOps.gate.release() }
+         if merge {
+             GPUOps.mergeBegan()
+@@ -709,12 +713,16 @@ private final class MetalGPUBackend: @unchecked Sendable {
+         let result = autoreleasepool { body() }
+         let used = DispatchTime.now().uptimeNanoseconds - start
+         GPUOps.record(busyNanoseconds: used)
++        star_prof_add("gpu.\(profSlot).in_gpu_slot", used)
+         // Duty cycle: after an op that used the GPU for `t`, keep the slot for another
+         // `t * (1/duty - 1)` so this caller's share of the device is at most `duty`.
+         let duty = GPUOps.dutyCycle
+         if duty < 1.0, duty > 0 {
+             let pause = Double(used) * (1.0 / duty - 1.0) / 1_000_000_000
+-            if pause > 0 { Thread.sleep(forTimeInterval: pause) }
++            if pause > 0 {
++                star_prof_add("gpu.\(profSlot).duty_sleep", UInt64(pause * 1_000_000_000))
++                Thread.sleep(forTimeInterval: pause)
++            }
+         }
+         return result
+     }
+@@ -1970,6 +1978,7 @@ private final class MetalGPUBackend: @unchecked Sendable {
+             readbacks.append(PendingReadback(buffer: buffer, width: texture.width, height: texture.height))
+         }
+         blit.endEncoding()
++        star_prof_add("pyramid.blit.bytes", UInt64(textures.reduce(0) { $0 + $1.width * $1.height * MemoryLayout<Float>.size }))
+         return readbacks
+     }
+ 
+@@ -1988,9 +1997,11 @@ private final class MetalGPUBackend: @unchecked Sendable {
+         // to keep it valid — until a pool drains. This runs on worker threads that seldom
+         // drain one, so without this every readback buffer outlived its build, pool or not:
+         // ~430MB a sky keypoint op at 4240x2832 / 1.5, piling up op after op.
++        let profStart = star_prof_now()
+         _ = autoreleasepool {
+             memcpy(UnsafeMutableRawPointer(mutating: data), readback.buffer.contents(), rowBytes * readback.height)
+         }
++        star_prof_add("pyramid.memcpy", star_prof_now() - profStart)
+         return ref
+     }
+ 
