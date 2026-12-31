@@ -211,10 +211,14 @@ public final class OriginalReadAhead: @unchecked Sendable {
 
     private func logSummary() {
         let s = stats
-        Log.i("read-ahead: \(s.filesRead) files, \(s.bytesRead / (1024 * 1024))MB read in " +
-              String(format: "%.1f", s.readSeconds) + "s; \(s.demandedFirst) demanded before reached, " +
-              "\(s.readThenDemanded) read then demanded; " +
-              String(format: "%.1f", s.waitSeconds) + "s waiting on the bound")
+        let megabytes = s.bytesRead / (1024 * 1024)
+        let readSeconds = String(format: "%.1f", s.readSeconds)
+        let waitSeconds = String(format: "%.1f", s.waitSeconds)
+        Log.i("""
+              read-ahead: \(s.filesRead) files, \(megabytes)MB read in \(readSeconds)s; \
+              \(s.demandedFirst) demanded before reached, \(s.readThenDemanded) read then demanded; \
+              \(waitSeconds)s waiting on the bound
+              """)
     }
 
     /// The live read.  Takes one of the volume's streams, in its turn behind the reads that are
