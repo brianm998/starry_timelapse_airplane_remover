@@ -38,6 +38,8 @@ the other "for later"; if a platform genuinely cannot do something, say so in th
 
 `horizon_review/` is macOS only and has no Kotlin twin: it is the owner's review tool, not part of star (owner decision 2026-12-28).
 
+- **Horizon Review tasks run side by side**: put a new view, model or section in a file of its own under `horizon_review/Sources/HorizonReviewKit/`. In `Views.swift`, `AppController.swift` and `HorizonReviewScene.swift` add only the line that calls it, next to the part it belongs to and never at the end of a list; the same goes for `README.md`.
+
 ## No pull requests for internal work
 
 We don't use PRs for our own changes. PRs are only for work coming in from other people. Normal work is
