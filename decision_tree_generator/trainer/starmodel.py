@@ -63,10 +63,16 @@ FEATURES: list[str] = [
     "neighborLineSizeScoreScaled",
     "neighborLineBrightnessScoreScaled",
     "neighborLineDistanceScoreScaled",
+    "skyPersistence",
+    "skyPersistenceFraction",
 ]
 
 # The columns of files and tables written before the resolution independent features.
 OLD_WIDTH = 35
+
+# The columns of files and tables written before the sky persistence features, which read -1
+# there: their value for "not known", as StarCore writes it.
+SCALED_WIDTH = 50
 
 # Features for which isUsed(for: .isolated) is false.
 ISOLATED_EXCLUDED: list[str] = [
@@ -101,10 +107,15 @@ def features_for(tree_type: str) -> list[str]:
 
 
 def widen(x: np.ndarray) -> np.ndarray:
-    """Rows of OLD_WIDTH values get 0 in the newer columns; a constant column is never split on."""
-    if x.shape[1] != OLD_WIDTH:
+    """Rows of an older width get the newer columns: 0 up to SCALED_WIDTH, -1 (not known) past it.
+
+    A constant column is never split on.
+    """
+    if x.shape[1] not in (OLD_WIDTH, SCALED_WIDTH):
         return x
-    return np.hstack([x, np.zeros((x.shape[0], len(FEATURES) - OLD_WIDTH))])
+    out = np.hstack([x, np.zeros((x.shape[0], len(FEATURES) - x.shape[1]))])
+    out[:, SCALED_WIDTH:] = -1.0
+    return out
 
 
 def sanitise(x: np.ndarray) -> np.ndarray:
@@ -179,7 +190,7 @@ def export(
 
 
 def evaluate(model: dict, rows: Any) -> dict[str, np.ndarray]:
-    """Evaluate a version 1 model on rows of values in declaration order, all features or OLD_WIDTH.
+    """Evaluate a version 1 model on rows of values in declaration order: all features, or an older width (`widen`).
 
     Returns raw, probability and score arrays.
     """

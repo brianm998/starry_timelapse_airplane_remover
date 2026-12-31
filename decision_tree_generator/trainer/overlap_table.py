@@ -43,8 +43,10 @@ FEATURES = ("size,width,height,centerX,centerY,minX,minY,maxX,maxY,hypotenuse,as
             "hypotenuseByDiagonal,lineLengthByDiagonal,averageLineVarianceByDiagonal,medianLineVarianceByDiagonal,"
             "lineIntensityScoreByDiagonal,linePixelScoreByDiagonal,bunchCountScaled,medianBunchSizeByArea,"
             "maxBunchSizeByArea,numberOfNearbyOutliersScaled,neighborLineThetaScoreScaled,neighborLineRhoScoreScaled,"
-            "neighborLineSizeScoreScaled,neighborLineBrightnessScoreScaled,neighborLineDistanceScoreScaled").split(",")
+            "neighborLineSizeScoreScaled,neighborLineBrightnessScoreScaled,neighborLineDistanceScoreScaled,"
+            "skyPersistence,skyPersistenceFraction").split(",")
 OLD_WIDTH = 35  # values in a file written before the resolution independent features
+SCALED_WIDTH = 50  # values in a file written before the sky persistence features
 NUMBER = re.compile(r"^\d+$")
 REMOVE, KEEP, NONE = "overlap-remove", "overlap-keep", "none"
 
@@ -89,7 +91,7 @@ def feature_rows(path):
         if not row.strip():
             continue
         cells = row.split(",")
-        if len(cells) not in (OLD_WIDTH + 1, len(FEATURES) + 1):
+        if len(cells) not in (OLD_WIDTH + 1, SCALED_WIDTH + 1, len(FEATURES) + 1):
             dropped += 1
             continue
         try:
@@ -101,7 +103,9 @@ def feature_rows(path):
             dropped += 1
             continue
         values = [c.strip() for c in cells[1:]]
-        rows[int(gid_value)] = values + ["0"] * (len(FEATURES) - len(values))
+        # an older file: 0 in the resolution independent columns it lacks, -1 (not known) for sky persistence
+        values += ["0"] * (SCALED_WIDTH - len(values))
+        rows[int(gid_value)] = values + ["-1"] * (len(FEATURES) - len(values))
     return rows, dropped
 
 

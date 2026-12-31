@@ -149,8 +149,10 @@ def test_legacy_directory_reader(tmp_path):
     (d / "types.csv").write_bytes(b"\xff\xfe not a names file, wrong columns\n")
     x, y, w = train.read_legacy(d, negative_every=1, batch_lines=2)
     assert x.shape == (10, len(FEATURES)) and y.tolist() == [1] * 3 + [0] * 7
-    # column j is feature j in declaration order, and the newer columns of an old file are 0
-    assert x[0].tolist() == list(range(35)) + [0] * (len(FEATURES) - 35)
+    # column j is feature j in declaration order; the newer columns of an old file are 0, and -1
+    # where sky persistence is not known
+    newer = [0] * (starmodel.SCALED_WIDTH - 35) + [-1] * (len(FEATURES) - starmodel.SCALED_WIDTH)
+    assert x[0].tolist() == list(range(35)) + newer
     assert np.isnan(x[4, 4]) and np.isinf(x[5, 5])
     x, y, w = train.read_legacy(d, negative_every=3, batch_lines=2)
     assert y.tolist() == [1] * 3 + [0] * 3  # keep rows 0, 3, 6
@@ -170,7 +172,13 @@ def test_full_width_legacy_and_table_columns(tmp_path):
     old = tmp_path / "old.csv"
     pl.read_csv(path).drop(FEATURES[starmodel.OLD_WIDTH :]).write_csv(old)
     table = train.read_table(old)
-    assert table.x.shape[1] == n and not table.x[:, starmodel.OLD_WIDTH :].any()
+    assert table.x.shape[1] == n
+    assert not table.x[:, starmodel.OLD_WIDTH : starmodel.SCALED_WIDTH].any()
+    assert (table.x[:, starmodel.SCALED_WIDTH :] == -1).all()
+    scaled = tmp_path / "scaled.csv"
+    pl.read_csv(path).drop(FEATURES[starmodel.SCALED_WIDTH :]).write_csv(scaled)
+    table = train.read_table(scaled)
+    assert table.x.shape[1] == n and (table.x[:, starmodel.SCALED_WIDTH :] == -1).all()
 
 
 def test_trash_threshold_is_joint(tmp_path):

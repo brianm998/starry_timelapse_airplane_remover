@@ -83,11 +83,14 @@ def test_build_counts_and_readable(tmp_path):
 def test_old_and_new_width_rows_are_both_read(tmp_path):
     n = len(ot.FEATURES)
     path = tmp_path / "outlier_data.csv"
-    path.write_text(",".join(["1"] * (ot.OLD_WIDTH + 1)) + "\n" + ",".join(["2"] * (n + 1)) + "\n")
+    widths = (ot.OLD_WIDTH, n, ot.SCALED_WIDTH)
+    path.write_text("".join(",".join([str(i + 1)] * (w + 1)) + "\n" for i, w in enumerate(widths)))
     rows, dropped = ot.feature_rows(path)
     assert dropped == 0
-    assert rows[1] == ["1"] * ot.OLD_WIDTH + ["0"] * (n - ot.OLD_WIDTH)
+    unknown = ["-1"] * (n - ot.SCALED_WIDTH)
+    assert rows[1] == ["1"] * ot.OLD_WIDTH + ["0"] * (ot.SCALED_WIDTH - ot.OLD_WIDTH) + unknown
     assert rows[2] == ["2"] * n
+    assert rows[3] == ["3"] * ot.SCALED_WIDTH + unknown
 
 
 def test_gap_frames_are_skipped(tmp_path):

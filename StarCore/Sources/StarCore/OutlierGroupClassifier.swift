@@ -17,3 +17,10 @@ public protocol OutlierGroupClassifier: Sendable {
     ) async -> Double
 }
 
+
+extension OutlierGroupClassifier {
+    /// Whether this classifier reads sky persistence (only a table model that was fitted with it).
+    var wantsSkyPersistence: Bool {
+        (self as? TableForestClassifier)?.usesSkyPersistence ?? false
+    }
+}

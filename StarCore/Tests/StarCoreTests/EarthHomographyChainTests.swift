@@ -38,7 +38,8 @@ final class EarthHomographyChainTests: XCTestCase {
       _ database: HomographyDatabase,
       frameIndex: Int,
       links: [Int: [Double]],
-      state: AlignmentState = .homographySuccess
+      state: AlignmentState = .homographySuccess,
+      type: HomographyDatabase.HomographyType = .earth
     ) async throws {
         let warps = links.map { neighbour, homography in
             AlignmentWarpInfoCodable(homography: homography,
@@ -47,7 +48,7 @@ final class EarthHomographyChainTests: XCTestCase {
                                      frameIndex: neighbour)
         }
         try await database.write(frameIndex: frameIndex,
-                                 type: .earth,
+                                 type: type,
                                  results: HomographyResultsCodable(for: frameIndex,
                                                                    with: warps))
     }
@@ -202,6 +203,51 @@ final class EarthHomographyChainTests: XCTestCase {
         let again = await chain.stats()
         XCTAssertEqual(again.reads, after.reads, "the second chain read nothing new")
         XCTAssertGreaterThan(again.hits, after.hits)
+    }
+
+    // MARK: - the sky's chain
+
+    /// The star chain composes the star records and never the ground's, and the other way about.
+    func testTheStarChainComposesStarRecordsOnly() async throws {
+        let db = try database(named: "star")
+        try await write(db, frameIndex: 1, links: [0: translation(3, 0)], type: .star)
+        try await write(db, frameIndex: 2, links: [1: translation(0, 5)], type: .star)
+        try await write(db, frameIndex: 1, links: [0: translation(100, 100)])
+
+        let star = EarthHomographyChain(type: .star)
+        let sky = await star.transform(from: 0, to: 2, database: db)
+        let landed = apply(try XCTUnwrap(sky), 10, 10)
+        XCTAssertEqual(landed.x, 13, accuracy: 1e-9)
+        XCTAssertEqual(landed.y, 15, accuracy: 1e-9)
+
+        let ground = await EarthHomographyChain().transform(from: 0, to: 2, database: db)
+        XCTAssertNil(ground, "the ground has no record for frame 2")
+    }
+
+    /// The sky is merged with whatever matrix its set holds, so its chain takes it whatever its state.
+    func testTheStarChainTakesAMatrixWhateverItsState() async throws {
+        let db = try database(named: "star-state")
+        try await write(db, frameIndex: 1, links: [0: translation(4, 0)], state: .noAlignment, type: .star)
+        try await write(db, frameIndex: 1, links: [0: translation(4, 0)], state: .noAlignment)
+
+        let sky = await EarthHomographyChain(type: .star).transform(from: 0, to: 1, database: db)
+        XCTAssertEqual(apply(try XCTUnwrap(sky), 0, 0).x, 4, accuracy: 1e-9)
+        let ground = await EarthHomographyChain().transform(from: 0, to: 1, database: db)
+        XCTAssertNil(ground)
+    }
+
+    /// Rewritten star sets are read again once the chain over them has been told.
+    func testInvalidatingTheStarChainDropsItsMemoisedRecords() async throws {
+        let db = try database(named: "star-rewrite")
+        try await write(db, frameIndex: 1, links: [0: translation(4, 0)], type: .star)
+        await starHomographyChain.invalidate()
+        let before = await starHomographyChain.transform(from: 0, to: 1, database: db)
+        XCTAssertEqual(apply(try XCTUnwrap(before), 0, 0).x, 4, accuracy: 1e-9)
+
+        try await write(db, frameIndex: 1, links: [0: translation(9, 0)], type: .star)
+        await invalidateHomographyChain(.star)
+        let after = await starHomographyChain.transform(from: 0, to: 1, database: db)
+        XCTAssertEqual(apply(try XCTUnwrap(after), 0, 0).x, 9, accuracy: 1e-9)
     }
 
     // MARK: - HorizonCurve.warp

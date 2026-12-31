@@ -839,6 +839,12 @@ final public actor FrameOutlierProcessor {
                                                         overwrite: Bool = false,
                                                         minimumSize: Int? = nil) async throws {
         if let classifier = await currentClassifier.get(for: .all) {
+            if classifier.wantsSkyPersistence, let frame, let outlierGroups {
+                var wanted = Array(await outlierGroups.getMembers().values)
+                if includingTrash { wanted += await outlierGroups.getTrash().values }
+                if let minimumSize { wanted = wanted.filter { $0.size >= minimumSize } }
+                await frame.computeSkyPersistence(for: wanted)
+            }
             _ = await foreachOutlierGroupMulti(includingTrash: includingTrash) { group, isInTrash in
                 if let minimumSize,
                    group.size < minimumSize { return false }
@@ -1131,6 +1137,11 @@ fileprivate func writeOutlierValuesCSVPrivate(to csvFilename: String,
     } else {
         let valueMatrix = await CondensedOutlierGroupValueMatrix(for: frame)
 
+        // every row holds every feature, and these read other frames: once for all the groups
+        var wanted = await frame.outlierGroupList() ?? []
+        wanted += await frame.getOutlierGroups()?.getTrash().values.map { $0 } ?? []
+        await frame.computeSkyPersistence(for: wanted)
+
         if let outliers = await frame.outlierGroupList() {
             Log.d("frame \(frame.frameIndex) writeOutlierValuesCSV 1a \(outliers.count) outliers")
             let startTime = Date().timeIntervalSince1970
@@ -1196,6 +1207,15 @@ fileprivate class OutlierClassifier {
         //let dataHarvester = await FrameDataHarvester(for: self.frame)
             let heldOriginal = outliers.isEmpty ? nil : await holdOriginal()
             defer { withExtendedLifetime(heldOriginal) {} }
+            if await currentClassifier.get(for: .all)?.wantsSkyPersistence ?? false {
+                var wanted: [OutlierGroup] = []
+                for group in outliers {
+                    let existing = await group.shouldRemove()
+                    if case .userSelected = existing, keepingUserDecisions { continue }
+                    if existing == nil || overwrite { wanted.append(group) }
+                }
+                await frame.computeSkyPersistence(for: wanted)
+            }
             await withTaskGroup(of: Void.self) { taskGroup in
                 guard let classifier = await currentClassifier.get(for: .all) else { return }
 
@@ -1241,10 +1261,31 @@ fileprivate class OutlierClassifier {
         defer { withExtendedLifetime(heldOriginal) {} }
 
         return await Task.detached(priority: .userInitiated) {
-            return await withTaskGroup(of: ([OutlierSorter], TimeInterval, TimeInterval, Int).self) { taskGroup in
+            // promote found blobs to outlier groups for further processing
+            let classifier = await currentClassifier.get(for: .isolated) 
 
-                // promote found blobs to outlier groups for further processing
-                let classifier = await currentClassifier.get(for: .isolated) 
+            // Sky persistence reads other frames, so it is worked out for all the blobs that will
+            // be classified before any of them is, rather than by each on its own.
+            var premade: [OutlierGroup] = []
+            if classifier?.wantsSkyPersistence ?? false {
+                var wanted: [OutlierGroup] = []
+                for blob in blobs {
+                    let group = await blob.outlierGroup(at: frameIndex,
+                                                        imageWidth: imageWidth,
+                                                        imageHeight: imageHeight)
+                    premade.append(group)
+                    let minSize = FrameOutlierProcessor.smallTrashFloor(
+                      smallTrashMax,
+                      centerY: Double(group.bounds.center.y)/imageHeight,
+                      width: imageWidth,
+                      height: imageHeight)
+                    if group.size > minSize { wanted.append(group) }
+                }
+                await frame.computeSkyPersistence(for: wanted)
+            }
+            let groups = premade
+
+            return await withTaskGroup(of: ([OutlierSorter], TimeInterval, TimeInterval, Int).self) { taskGroup in
 
                 //let dataHarvester = await FrameDataHarvester(for: frame, treeType: .isolated)
 
@@ -1252,18 +1293,23 @@ fileprivate class OutlierClassifier {
 
                 if blobs.count > 0 {
                     
-                    for chunk in blobs.split(into: max) {
+                    for chunk in Array(blobs.indices).split(into: max) {
                         taskGroup.addTask {
                             var featureDataTime: TimeInterval = 0
                             var classificationTime: TimeInterval = 0
                     
                             var ret: [OutlierSorter] = []
-                            for blob in chunk {
+                            for index in chunk {
 
-                                // make outlier group from this blob
-                                let outlierGroup = await blob.outlierGroup(at: frameIndex,
-                                                                          imageWidth: imageWidth,
-                                                                          imageHeight: imageHeight)
+                                // make outlier group from this blob, unless it was made above
+                                let outlierGroup: OutlierGroup
+                                if groups.isEmpty {
+                                    outlierGroup = await blobs[index].outlierGroup(at: frameIndex,
+                                                                                   imageWidth: imageWidth,
+                                                                                   imageHeight: imageHeight)
+                                } else {
+                                    outlierGroup = groups[index]
+                                }
 
                                 // vertical position on screen of the center of this outlier group
                                 // 0 is top

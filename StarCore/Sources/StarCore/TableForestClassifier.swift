@@ -172,6 +172,12 @@ public struct TableForestClassifier: OutlierGroupClassifier {
         self.cases = model.featureCases
     }
 
+    /// Whether classifying a group asks for its sky persistence, which is worth working out for a
+    /// whole frame's groups at once.
+    var usesSkyPersistence: Bool {
+        cases.contains { $0 == .skyPersistence || $0 == .skyPersistenceFraction }
+    }
+
     static func sanitise(_ v: Double) -> Double {
         if v.isNaN { return 0 }
         return min(1e30, max(-1e30, v))
