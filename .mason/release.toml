@@ -1,4 +1,5 @@
-# Builds start manually until the nightly schedule is set on the star registration.
+# Builds start by themselves from [schedule.release-nightly] on the star registration (~/.config/mason/projects/star.toml):
+# its `after_run` waits for a green `Gherkin: full` run and builds the commit that run tested.
 schema = 1
 
 [[train]]
