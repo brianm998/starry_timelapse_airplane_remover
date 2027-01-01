@@ -154,12 +154,6 @@ jobs:
           echo "$out"
           echo "$out" >> "$GITHUB_OUTPUT"
 
-  # TEMPORARY (task #4996): proves windows.yml as a called workflow before it is on the default branch. Not to be landed.
-  windows-proof:
-    permissions:
-      contents: write
-    uses: ./.github/workflows/windows.yml
-
   # ─── static checks: seconds, no OpenCV ─────────────
   static:
     name: static checks
