@@ -56,21 +56,25 @@ public final class OriginalReadAhead: @unchecked Sendable {
     var stats: Stats { lock.withLock { counts } }
     var outstandingBytes: UInt64 { lock.withLock { unclaimedBytes } }
 
+    /// nil `allowance` and `read` are the live ones.  They are not default arguments: Linux's
+    /// compiler warns there that their `await` has nothing to wait for.
     init(capBytes: UInt64,
-         allowance: @escaping @Sendable () async -> UInt64 = {
-             await MemoryMonitor.shared.readAheadAllowance()
-         },
-         read: @escaping Read = { try await OriginalReadAhead.readIntoPageCache($0, abandon: $1) },
+         allowance: (@Sendable () async -> UInt64)? = nil,
+         read: Read? = nil,
          fileSize: @escaping @Sendable (String) -> Int? = { path in
              ((try? FileManager.default.attributesOfItem(atPath: path)[.size]) as? NSNumber)?.intValue
          },
          pollInterval: Duration = .milliseconds(200))
     {
         self.capBytes = capBytes
-        self.allowance = allowance
-        self.read = read
+        self.allowance = allowance ?? { await Self.liveAllowance() }
+        self.read = read ?? { try await Self.readIntoPageCache($0, abandon: $1) }
         self.fileSize = fileSize
         self.pollInterval = pollInterval
+    }
+
+    private static func liveAllowance() async -> UInt64 {
+        await MemoryMonitor.shared.readAheadAllowance()
     }
 
     /// nil, so that nothing changes, unless `STAR_READ_AHEAD_MB` is a positive whole number.
