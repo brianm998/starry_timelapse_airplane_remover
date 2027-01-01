@@ -37,6 +37,8 @@ public final class SubmissionStore {
   /// `Submission.maskRevision` of each id, which a new listing does not carry.
   @ObservationIgnored private var maskRevisions: [String: Int] = [:]
 
+  /// Saves changes to the submissions' cameras and notes.
+  @ObservationIgnored public let edits: CatalogEditor?
   private let model: AppModel
   private let settings: AppSettings
   @ObservationIgnored private let runner: any ScriptRunning
@@ -47,12 +49,24 @@ public final class SubmissionStore {
   @ObservationIgnored var keeps: (String) -> Bool = { _ in false }
 
   public init(model: AppModel, settings: AppSettings, runner: any ScriptRunning,
-              slowAfter: Duration = SubmissionStore.slowAfter)
+              slowAfter: Duration = SubmissionStore.slowAfter, edits: CatalogEditor? = nil)
   {
+    self.edits = edits
     self.model = model
     self.settings = settings
     self.runner = runner
     self.slowAfter = slowAfter
+    edits?.observe { [weak self] corpus, id, values in self?.show(values, of: id, corpus: corpus) }
+  }
+
+  /// The corpus `submissions` belongs to.
+  @ObservationIgnored private var listedCorpus: String?
+
+  private func show(_ values: CatalogValues, of id: String, corpus: String) {
+    guard corpus == listedCorpus else { return }
+    for index in submissions.indices where submissions[index].id == id {
+      submissions[index].catalog = values
+    }
   }
 
   /// Newest first or oldest first, by when the submission was made; one with no date counts as the oldest.
@@ -84,6 +98,8 @@ public final class SubmissionStore {
     maskRevisions[id, default: 0] += 1
     if let index = submissions.firstIndex(where: { $0.id == id }) {
       var submission = fresh ?? submissions[index]
+      // a mask save leaves the catalogue alone, and a camera or notes save may still be going
+      submission.catalog = submissions[index].catalog
       submission.maskRevision = maskRevisions[id, default: 0]
       submissions[index] = submission
     }
@@ -131,10 +147,12 @@ public final class SubmissionStore {
     }
     defer { watchdog.cancel() }
 
-    let list: SubmissionList
+    let corpus = settings.corpusFolder
+    let mark = edits?.mark() ?? 0
+    var list: SubmissionList
     do {
       let output = try await ReviewListing.run("list", runner: runner, checkout: settings.checkoutFolder,
-                                               corpus: settings.corpusFolder)
+                                               corpus: corpus)
       list = try SubmissionList(json: Data(output.utf8))
     } catch SubmissionList.Failure.unknownSchema {
       error = "The list command's answer is of a version this app does not know."
@@ -146,6 +164,15 @@ public final class SubmissionStore {
       self.error = (error as? ReviewListing.Failure)?.reason ?? error.localizedDescription
       return
     }
+    if let edits {
+      list.submissions = list.submissions.map {
+        var submission = $0
+        submission.catalog = edits.reconcile(corpus: corpus, id: submission.id, listed: submission.catalog,
+                                             since: mark)
+        return submission
+      }
+    }
+    listedCorpus = corpus
     apply(list, selectedAtStart: selectedAtStart)
   }
 

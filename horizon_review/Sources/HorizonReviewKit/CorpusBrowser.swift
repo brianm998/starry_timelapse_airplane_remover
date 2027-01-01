@@ -52,6 +52,31 @@ public final class CorpusBrowser {
     store.samples.first { $0.id == selection || $0.sampleID == selection }
   }
 
+  /// The cameras already used, to suggest.
+  public func cameras(and others: [String?] = []) -> [String] {
+    Set(store.samples.compactMap(\.camera) + others.compactMap { $0 })
+      .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+  }
+
+  /// The other samples of this one's scene group.
+  public func sameScene(as sample: CorpusSample) -> [CorpusSample] {
+    guard let group = sample.sceneGroup, !group.isEmpty else { return [] }
+    return store.samples.filter { $0.sceneGroup == group && $0.id != sample.id }
+  }
+
+  /// Opens a sample asked for by its id, listing the corpus again if it is not in the list.
+  public func show(sample: String) async {
+    selection = sample
+    await store.loadIfNeeded()
+    if selection == sample, selectedSample == nil { await store.refresh() }
+  }
+
+  /// The sample asked for, when the list is in and it is not there.
+  public var missingSample: String? {
+    guard store.listed != nil, !store.isLoading, selectedSample == nil else { return nil }
+    return selection
+  }
+
   public func clearFilters() {
     filter = CorpusFilter()
   }

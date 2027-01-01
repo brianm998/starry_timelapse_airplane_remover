@@ -42,7 +42,7 @@ final class ScriptRunnerTests: XCTestCase {
     try script("""
       import json, os, sys
       with open(os.path.join(os.path.dirname(sys.argv[0]), "seen.json"), "w") as f:
-          json.dump([sys.argv, os.environ["STAR_HORIZON_CORPUS"], os.environ["STAR_HORIZON_NOTIFY"]], f)
+          json.dump([sys.argv, os.environ["STAR_HORIZON_CORPUS"]], f)
       """)
     let reader = FakeReader()
     reader.set(ids: ["a"])
@@ -54,7 +54,6 @@ final class ScriptRunnerTests: XCTestCase {
     let seen = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [Any])
     XCTAssertEqual(seen[0] as? [String], [controller.settings.checkoutFolder + "/horizon_corpus/drain.py"])
     XCTAssertEqual(seen[1] as? String, path + "/the corpus")
-    XCTAssertEqual(seen[2] as? String, "0")
     XCTAssertEqual(reader.reads, 1)
     XCTAssertEqual(controller.model.waitingIDs, ["a"])
     XCTAssertFalse(controller.model.isCheckingGitHub)

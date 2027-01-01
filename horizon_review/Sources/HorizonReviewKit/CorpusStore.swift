@@ -28,6 +28,8 @@ public final class CorpusStore {
   /// Why the last load gave nothing, or that it is taking too long.
   public private(set) var failure: String?
 
+  /// Saves changes to the samples' cameras and notes.
+  @ObservationIgnored public let edits: CatalogEditor?
   @ObservationIgnored private let runner: any ScriptRunning
   @ObservationIgnored private let folders: @MainActor () -> (corpus: String, checkout: String)
   @ObservationIgnored private let cacheFile: URL
@@ -38,13 +40,31 @@ public final class CorpusStore {
 
   public init(runner: any ScriptRunning, folders: @escaping @MainActor () -> (corpus: String, checkout: String),
               cacheFile: URL = CorpusStore.defaultCacheFile, timeout: Duration = .seconds(60),
-              now: @escaping @Sendable () -> Date = { Date() })
+              now: @escaping @Sendable () -> Date = { Date() }, edits: CatalogEditor? = nil)
   {
+    self.edits = edits
     self.runner = runner
     self.folders = folders
     self.cacheFile = cacheFile
     self.timeout = timeout
     self.now = now
+    edits?.observe { [weak self] corpus, id, values in self?.show(values, of: id, corpus: corpus) }
+  }
+
+  private func show(_ values: CatalogValues, of id: String, corpus: String) {
+    guard corpus == shownCorpus else { return }
+    for index in samples.indices where samples[index].sampleID == id {
+      samples[index].catalog = values
+    }
+  }
+
+  private func reconciled(_ listed: [CorpusSample], corpus: String, since mark: Int) -> [CorpusSample] {
+    guard let edits else { return listed }
+    return listed.map {
+      var sample = $0
+      sample.catalog = edits.reconcile(corpus: corpus, id: sample.sampleID, listed: sample.catalog, since: mark)
+      return sample
+    }
   }
 
   /// When the section is shown: loads the first time, and again if the corpus folder has been changed.
@@ -93,13 +113,14 @@ public final class CorpusStore {
     }
     defer { slow.cancel() }
 
+    let mark = edits?.mark() ?? 0
     do {
       let output = try await ReviewListing.run("corpus", runner: runner, checkout: checkout, corpus: corpus)
       let listing = try await Task.detached { try CorpusListing(output) }.value
       slow.cancel()
       guard corpus == folders().corpus else { return }
       let date = now()
-      samples = listing.samples
+      samples = reconciled(listing.samples, corpus: corpus, since: mark)
       manifestError = listing.manifestError
       listed = date
       isCached = false
@@ -122,7 +143,7 @@ public final class CorpusStore {
       return (listing, cached.listed)
     }.value
     guard let (listing, date) = cached else { return }
-    samples = listing.samples
+    samples = reconciled(listing.samples, corpus: corpus, since: 0)
     manifestError = listing.manifestError
     listed = date
     isCached = true

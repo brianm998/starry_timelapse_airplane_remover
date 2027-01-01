@@ -204,10 +204,13 @@ public enum CombinedHorizonDetector {
         // it awaits `horizonMask`, an async API of its own.
         async let otsuResult = runOtsu(scaled: scaled, image: image, prior: prior)
         let dpParams = bandedParams
+        // Unguided per-frame only: the temporal guess and a prior's band keep the old choice.
+        let dpByEdgeSupport = params.chainStairSteps && prior == nil
         async let dpResult = NativeWork.runUnlessCancelled {
             runDP(scaled: scaled, image: image, params: dpParams,
                   searchTopFraction: searchTop,
-                  searchBottomFraction: searchBottom)
+                  searchBottomFraction: searchBottom,
+                  byEdgeSupport: dpByEdgeSupport)
         }
         async let sioxTask = NativeWork.runUnlessCancelled {
             runSIOX(scaled: scaled, image: image, params: dpParams)
@@ -370,6 +373,19 @@ public enum CombinedHorizonDetector {
             combinedY = boundedByPrior(combinedY, prior: prior)
         }
 
+        // Over black ground the base methods can all sit on cloud edges well above the ridge
+        // (decision 4726).  Per-frame only, like the rules in `boundedBySeed`.
+        var trustedRidge: [Int]? = nil
+        if params.chainStairSteps && prior == nil,
+           let ridge = try await NativeWork.runUnlessCancelled({ HorizonGroundRidge.estimate(image: image) }) {
+            let lowered = HorizonGroundRidge.loweredSeed(combinedY, ridge: ridge, imageHeight: imgH)
+            if lowered != combinedY {
+                Log.i("CombinedHorizonDetector: seed lowered onto the ridge over the black ground")
+                combinedY = lowered
+                trustedRidge = ridge
+            }
+        }
+
         Log.i("CombinedHorizonDetector: combined using \(methods.map { "\($0.name)(\(String(format: "%.2f", $0.confidence)))" }.joined(separator: ", "))")
 
         // Try each brush radius and pick the best result
@@ -411,12 +427,20 @@ public enum CombinedHorizonDetector {
                 bestHorizon = horizonY
             }
         }
-        if let bestHorizon {
+        if var bestHorizon {
+            if params.chainStairSteps && prior == nil {
+                // Not DP: its near-flat line is the degenerate answer among the base methods.
+                bestHorizon = recoverFallenWalker(bestHorizon, walkers: horizons, seed: seedY,
+                                                  witnesses: [otsuY ?? [], sioxResult, gradResult, texResult],
+                                                  imageHeight: imgH)
+            }
             // Not under a prior: there the seed is bounded to it, and the walker must stay
             // within the band of that seed.
             let bounded = boundedBySeed(bestHorizon, seed: seedY, imageHeight: imgH,
                                         perFrame: params.chainStairSteps && prior == nil)
-            let guarded = suppressSpikes(bounded, imageWidth: imgW, imageHeight: imgH,
+            // The walker climbs from a dim ridge into the glow above it.
+            let held = trustedRidge.map { HorizonGroundRidge.held(bounded, onOrBelow: $0) } ?? bounded
+            let guarded = suppressSpikes(held, imageWidth: imgW, imageHeight: imgH,
                                         chainSteps: params.chainStairSteps)
             bestMask = PixelatedImage(mat: PixelatedImageBridge.binaryHorizonMask(
               width: Int32(imgW), height: Int32(imgH), horizonY: guarded))
@@ -432,6 +456,30 @@ public enum CombinedHorizonDetector {
 
         Log.i("CombinedHorizonDetector: done, horizon Y range [\(horizonMask.horizonTopY)..\(horizonMask.horizonBottomY)]")
         return horizonMask
+    }
+
+    /// How many base methods must stand by the seed, within half its band, for
+    /// `recoverFallenWalker` to take the seed's side.
+    static let fallenWalkerWitnesses = 2
+
+    /// The brush with the best self score is picked for the whole width, and self score only
+    /// measures smoothness: on some columns it has dropped below the ridge (a9-3, onto the water
+    /// line) where another brush stayed on it.  A column of `chosen` more than a seed band below
+    /// the seed takes the walker nearest the seed, if one is within a band of it and at least
+    /// `fallenWalkerWitnesses` of `witnesses` (base method lines) are within half a band of the
+    /// seed.  Without that backing the seed may be the wrong one (cloud over an aurora) and the
+    /// fallen walker right, so the column stays.  Nil columns stay nil.  Unguided per-frame only.
+    static func recoverFallenWalker(_ chosen: [Int?], walkers: [[Int?]], seed: [Int?],
+                                    witnesses: [[Int?]], imageHeight: Int) -> [Int?] {
+        let band = max(2, Int(Double(imageHeight) * seedBandFraction))
+        func value(_ line: [Int?], _ x: Int) -> Int? { x < line.count ? line[x] : nil }
+        return chosen.enumerated().map { x, y in
+            guard let y, let s = value(seed, x), y - s > band else { return y }
+            let backing = witnesses.compactMap { value($0, x) }.filter { abs($0 - s) <= band / 2 }
+            guard backing.count >= fallenWalkerWitnesses else { return y }
+            let inside = walkers.compactMap { value($0, x) }.filter { abs($0 - s) <= band }
+            return inside.min { abs($0 - s) < abs($1 - s) } ?? y
+        }
     }
 
     /// Flattens isolated excursions (dashes) of the per-column horizon: a column whose Y differs
@@ -810,9 +858,9 @@ public enum CombinedHorizonDetector {
     /// per-frame walker that climbed.
     static let climbedWalkerLift = 0.25
 
-    /// A stretch of seed within 1px over at least this fraction of the width (1/5) is taken as
+    /// A stretch of seed within 1px over at least this fraction of the width (1/7) is taken as
     /// degenerate by `boundedBySeed`.
-    static let flatSeedRunFraction = 5
+    static let flatSeedRunFraction = 7
 
     /// How many seed bands the walker must be from a degenerate seed to be believed over it.
     static let flatSeedOverrideBands = 2.5
@@ -972,13 +1020,31 @@ public enum CombinedHorizonDetector {
         line.map { y in y.flatMap { $0 <= cropRow + 1 ? nil : $0 } }
     }
 
+    /// How `runDP` ranks one grid candidate; the highest wins.
+    ///
+    /// With `edgeSupport` (the candidate's own `DPHorizonPrepared.edgeSupport`) it is
+    /// coverage * support, so a line that follows an edge beats a flatter one that does not.
+    /// Without it, half coverage and half smoothness, where the flattest line wins.
+    static func dpCandidateScore(_ horizonY: [Int?], edgeSupport: Double?) -> Double {
+        let defined = horizonY.compactMap { $0 }
+        guard !defined.isEmpty else { return 0 }
+        let coverage = Double(defined.count) / Double(horizonY.count)
+        if let edgeSupport { return coverage * edgeSupport }
+        let diffs = zip(defined.dropLast(), defined.dropFirst()).map { abs($0 - $1) }
+        let smoothness = diffs.isEmpty ? 1.0 :
+            1.0 / (1.0 + Double(diffs.reduce(0, +)) / Double(diffs.count))
+        return coverage * 0.5 + smoothness * 0.5
+    }
+
     /// Run DP with grid search and return per-column horizon Y at full resolution.
+    /// `byEdgeSupport` picks the candidate as `dpCandidateScore` describes.
     static func runDP(
         scaled: PixelatedImage,
         image: PixelatedImage,
         params: Params,
         searchTopFraction: Double = 0.0,
-        searchBottomFraction: Double = 1.0
+        searchBottomFraction: Double = 1.0,
+        byEdgeSupport: Bool = false
     ) -> [Int?]? {
         var bestMask: PixelatedImage? = nil
         var bestScore = -1.0
@@ -998,14 +1064,11 @@ public enum CombinedHorizonDetector {
                     ) else { continue }
 
                     let horizonY = extractHorizonY(from: mask)
-                    let defined = horizonY.compactMap { $0 }
-                    guard !defined.isEmpty else { continue }
+                    guard horizonY.contains(where: { $0 != nil }) else { continue }
 
-                    let coverage = Double(defined.count) / Double(horizonY.count)
-                    let diffs = zip(defined.dropLast(), defined.dropFirst()).map { abs($0 - $1) }
-                    let smoothness = diffs.isEmpty ? 1.0 :
-                        1.0 / (1.0 + Double(diffs.reduce(0, +)) / Double(diffs.count))
-                    let score = coverage * 0.5 + smoothness * 0.5
+                    let score = dpCandidateScore(
+                        horizonY,
+                        edgeSupport: byEdgeSupport ? prepared.edgeSupport(horizonY) : nil)
 
                     if score > bestScore {
                         bestScore = score

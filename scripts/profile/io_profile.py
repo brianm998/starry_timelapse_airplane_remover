@@ -79,6 +79,8 @@ def main():
     p.add_argument("--first", type=int, default=0, help="index of the first frame by name")
     p.add_argument("--memory-limit-mb", type=int, help="STAR_MEMORY_LIMIT_MB")
     p.add_argument("--throttle-mbps", type=float, help="cap input-volume reads and writes")
+    p.add_argument("--read-ahead-mb", type=int,
+                   help="STAR_READ_AHEAD_MB: read originals ahead into the page cache")
     p.add_argument("--uncompressed", action="store_true", help="rewrite the inputs uncompressed")
     p.add_argument("--smoke", action="store_true", help="few frames; checks the script itself")
     p.add_argument("--gpu-merge-allowed", action="store_true")
@@ -99,7 +101,8 @@ def main():
 
     events = os.path.join(scratch, "io.tsv")
     env = dict(os.environ, STAR_IO_OUT=events)
-    for key in ("STAR_USE_GPU_FOR_MERGE", "STAR_MEMORY_LIMIT_MB", "STAR_IO_THROTTLE_MBPS"):
+    for key in ("STAR_USE_GPU_FOR_MERGE", "STAR_MEMORY_LIMIT_MB", "STAR_IO_THROTTLE_MBPS",
+                "STAR_READ_AHEAD_MB"):
         env.pop(key, None)
     flags = ["-l", "debug", "-o", os.path.join(scratch, "out")]
     if a.sequence == "moving":
@@ -109,6 +112,8 @@ def main():
         flags.append("--no-use-gpu")
     if a.memory_limit_mb:
         env["STAR_MEMORY_LIMIT_MB"] = str(a.memory_limit_mb)
+    if a.read_ahead_mb:
+        env["STAR_READ_AHEAD_MB"] = str(a.read_ahead_mb)
     if a.throttle_mbps:
         env["STAR_IO_THROTTLE_MBPS"] = str(a.throttle_mbps)
         env["STAR_IO_THROTTLE_PREFIX"] = input_dir
@@ -121,6 +126,7 @@ def main():
             "STAR_USE_GPU_FOR_MERGE": env.get("STAR_USE_GPU_FOR_MERGE", "unset"),
             "STAR_MEMORY_LIMIT_MB": env.get("STAR_MEMORY_LIMIT_MB"),
             "STAR_IO_THROTTLE_MBPS": env.get("STAR_IO_THROTTLE_MBPS"),
+            "STAR_READ_AHEAD_MB": env.get("STAR_READ_AHEAD_MB"),
             "input_volume": volume_info(os.path.dirname(input_dir)),
             "work_volume": volume_info(scratch),
             "input_bytes": sum(os.path.getsize(os.path.join(input_dir, n)) for n in names),

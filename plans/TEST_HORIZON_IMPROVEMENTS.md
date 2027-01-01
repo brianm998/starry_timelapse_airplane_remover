@@ -56,10 +56,6 @@ Do not tune on holdout, whichever is built: it stays aggregate-only, read once p
 
 - Land the manifest and a remade baseline for sample `db1b59c098de683b`. The owner's local commit `381c9b914`
   changed the manifest only, is not on origin, and left the baseline stale.
-- The drain's desktop notification has not been tested live. Launched from masond it may not be able to show
-  one. `horizon_corpus/README.md` documents the `terminal-notifier` command to try by hand.
-- The review page needs `review.py` in the main checkout, so run `git merge --ff-only origin/develop` there
-  before clicking a notification.
 
 ## Filing
 

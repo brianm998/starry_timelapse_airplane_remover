@@ -153,6 +153,62 @@ final class HorizonSpikeGuardTests: XCTestCase {
         XCTAssertEqual(out[25], jagged[25]! - 7)
     }
 
+    /// a7sii per-frame: DP's flat stretch under the mountain is just under a fifth of the width.
+    func testPerFrameBoundTakesAFlatSeedOverASixthOfTheWidthAsDegenerate() {
+        var seed: [Int?] = (0..<100).map { 900 + $0 % 7 * 3 }
+        for x in 84..<100 { seed[x] = 972 }
+        var walker = seed
+        for x in 88..<96 { walker[x] = 880 }
+        let out = CombinedHorizonDetector.boundedBySeed(walker, seed: seed, imageHeight: 1000,
+                                                        perFrame: true)
+        XCTAssertEqual(out[90], 880)
+    }
+
+    /// A short flat stretch of seed is ordinary terrain and keeps its authority.
+    func testPerFrameBoundTrustsAShortFlatStretchOfSeed() {
+        var seed: [Int?] = (0..<100).map { 900 + $0 % 7 * 3 }
+        for x in 88..<100 { seed[x] = 972 }
+        var walker = seed
+        for x in 90..<98 { walker[x] = 880 }
+        let out = CombinedHorizonDetector.boundedBySeed(walker, seed: seed, imageHeight: 1000,
+                                                        perFrame: true)
+        XCTAssertEqual(out[92], 965)
+    }
+
+    /// a9-3 per-frame: the chosen brush fell to the water line, a smaller one stayed on the
+    /// shore the base methods found.
+    func testFallenWalkerTakesTheWalkerByABackedSeed() {
+        let seed: [Int?] = Array(repeating: 800, count: 10)
+        var chosen: [Int?] = Array(repeating: 845, count: 10)
+        chosen[0] = 825   // within a band (30) of the seed
+        chosen[1] = nil
+        let other: [Int?] = Array(repeating: 795, count: 10)
+        let further: [Int?] = Array(repeating: 770, count: 10)
+        let out = CombinedHorizonDetector.recoverFallenWalker(
+            chosen, walkers: [further, chosen, other], seed: seed,
+            witnesses: [[], seed, other], imageHeight: 1000)
+        XCTAssertEqual(out, [825, nil] + Array(repeating: 795, count: 8))
+    }
+
+    /// The aurora case: the seed sits on cloud with one base method behind it, so the walker
+    /// below it stays.  So does a walker that climbed, and one with no walker near the seed.
+    func testFallenWalkerLeftAloneWithoutBackingOrAnAlternative() {
+        let seed: [Int?] = Array(repeating: 800, count: 10)
+        let fallen: [Int?] = Array(repeating: 900, count: 10)
+        let near: [Int?] = Array(repeating: 800, count: 10)
+        let lower: [Int?] = Array(repeating: 880, count: 10)
+        XCTAssertEqual(CombinedHorizonDetector.recoverFallenWalker(
+            fallen, walkers: [near, fallen], seed: seed,
+            witnesses: [near, lower, lower], imageHeight: 1000), fallen)
+        XCTAssertEqual(CombinedHorizonDetector.recoverFallenWalker(
+            fallen, walkers: [lower, fallen], seed: seed,
+            witnesses: [near, near], imageHeight: 1000), fallen)
+        let climbed: [Int?] = Array(repeating: 700, count: 10)
+        XCTAssertEqual(CombinedHorizonDetector.recoverFallenWalker(
+            climbed, walkers: [near, climbed], seed: seed,
+            witnesses: [near, near], imageHeight: 1000), climbed)
+    }
+
     func testOpeningRemovesPointStarsAndKeepsEdge() {
         let w = 40, h = 40
         var plane = [UInt8](repeating: 0, count: w * h)

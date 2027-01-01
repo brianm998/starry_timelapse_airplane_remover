@@ -185,7 +185,7 @@ public final class DecisionQueue {
       result = try await runner.run(AppController.python,
                                     arguments: [settings.checkoutFolder + "/" + AppSettings.reviewScript,
                                                 "decide", "--json"],
-                                    environment: ["STAR_HORIZON_CORPUS": entry.corpus, "STAR_HORIZON_NOTIFY": "0"],
+                                    environment: ["STAR_HORIZON_CORPUS": entry.corpus],
                                     input: try Self.request(for: entry))
     } catch {
       fail(entry.id, "Could not run the decide command: \(error.localizedDescription)")
