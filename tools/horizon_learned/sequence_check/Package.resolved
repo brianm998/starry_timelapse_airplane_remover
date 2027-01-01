@@ -1,0 +1,15 @@
+{
+  "originHash" : "4b7e892b6f24695a42f70273b2191d7618f9a40d2cfb4b0e2ebdaca91501a5fa",
+  "pins" : [
+    {
+      "identity" : "semaphore",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/groue/Semaphore.git",
+      "state" : {
+        "revision" : "2543679282aa6f6c8ecf2138acd613ed20790bc2",
+        "version" : "0.1.0"
+      }
+    }
+  ],
+  "version" : 3
+}
