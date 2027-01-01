@@ -1556,6 +1556,15 @@ public final actor FrameGraphBuilder {
             }
         }
 
+        // Originals read into the page cache ahead of the ops (`STAR_READ_AHEAD_MB`; nil unless
+        // set).  Not for a video still being extracted: its frames are not all there to read.
+        let readAhead = frames.first?.imageAccessor.imageSequence.source.progress.isComplete == true
+          ? OriginalReadAhead.fromEnvironment() : nil
+        // the frames whose originals this run will load
+        var readAheadIndices = Set(horizonOps.keys)
+          .union(skyKeypointOps.keys)
+          .union(earthKeypointOps.keys)
+
         // ---- 4. Global validation barrier ----
         // depends upon everything above it
         // knowing all computed neighbor homographies for all frames allows
@@ -1570,6 +1579,7 @@ public final actor FrameGraphBuilder {
         // `queue.cancelAllOperations()` skips every op still on that one.
         let trimAfterRun = self.trimAfterRun
         let abortCompletionOp = GraphCompletionOp {
+            await readAhead?.finish()
             Log.i("Frame graph aborted")
             await trimAfterRun()
             closure(errors.elements())
@@ -1714,7 +1724,13 @@ public final actor FrameGraphBuilder {
             if await frame.processingState() == .complete { continue }
 
             let aligned = await frame.numberOfAlignedFrames
-            let statics = await frame.getStaticNeighborFrames().count
+            let staticNeighbours = await frame.getStaticNeighborFrames()
+            let statics = staticNeighbours.count
+            if readAhead != nil {
+                readAheadIndices.insert(frame.frameIndex)
+                readAheadIndices.formUnion(alignmentNeighbours[frame.frameIndex] ?? [])
+                readAheadIndices.formUnion(staticNeighbours)
+            }
             let mergeOp = MergeOp(
               frame: frame,
               rawImageBytes: rawImageBytes,
@@ -1763,6 +1779,7 @@ public final actor FrameGraphBuilder {
         // than waiting on frames it never built an op for.
         let outputFrameCount = range.output.count
         let completionOp = GraphCompletionOp {
+            await readAhead?.finish()
             Log.i("Frame graph fully finished")
             if Log.isEnabled(.info) {
                 let memoryStats = await MemoryMonitor.shared.stats()
@@ -1823,6 +1840,14 @@ public final actor FrameGraphBuilder {
             if staticMergedHorizonOp != nil, !sampled.isEmpty {
                 source.prioritize(sampled, reason: .pipelineSample)
             }
+        }
+
+        // Started before the add, so it is running (and hears every demand) when the first op
+        // loads, and no completion can stop it before it starts.  Nothing suspends here.
+        if let readAhead, let accessor = frames.first?.imageAccessor {
+            readAhead.start(paths: readAheadIndices.sorted().compactMap {
+                accessor.nameForImage(frameIndex: $0, ofType: .original, atSize: .original)
+            })
         }
 
         // counted before the add, so no completion can find this build still holding off the trim
@@ -2061,6 +2086,7 @@ public final actor FrameGraphBuilder {
     /// must reset that state themselves after calling this method.
     public func cancelAllOperations() {
         cancelGeneration += 1
+        OriginalReadAhead.stopAll()
         cancelledOperations.cancelAll(on: [queue, previewQueue, frameAvailabilityQueue])
         // After the cancel, so nothing starts that has not been cancelled.  A suspended queue
         // never lets go of its cancelled operations, and the next run is not paused.
