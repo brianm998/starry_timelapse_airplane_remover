@@ -17,7 +17,12 @@ The Corpus section lists every accepted sample (`review.py corpus --json`), when
 - Facets on the left narrow by property and date. Values of one facet are alternatives, except tags, which are all
   needed. Each value shows how many samples it would give.
 - A grid of thumbnails with the mask's outline, or a sortable table. The filter and layout are remembered. A sample
-  opens in the viewer, read only.
+  opens in the viewer with all that is known of it, the other samples of its scene group, "Show in Finder" and
+  "Copy path". A holdout sample says that it is kept for blind scoring.
+- Camera and the owner's notes can be changed, here and in the Incoming detail; nothing else can. They are saved
+  with `review.py catalog-set --json` on Return or when the field loses focus (`CatalogEditor`: one save at a time;
+  the value shows at once and goes back, with the reason, if it cannot be saved). A camera read from the shoot name
+  says so until confirmed (Return or "Confirm") or changed.
 - The last listing is kept in the app's caches folder and shown at once, with its age while it is not fresh.
 
 ## The viewer
@@ -70,7 +75,7 @@ and a selection; it knows nothing about submissions or samples.
 - Each id is announced once (remembered in `UserDefaults` until it leaves `incoming/`); more than three at once give
   one summary; the first run announces nothing. A notification says only the kind and frame count.
 - The drain is warned about when `reports/drain-status.json` says `ok: false` or is over three hours old.
-- "Check GitHub now" runs the main checkout's `horizon_corpus/drain.py` with its own notification off.
+- "Check GitHub now" runs the main checkout's `horizon_corpus/drain.py`.
 
 ## The mask editor
 

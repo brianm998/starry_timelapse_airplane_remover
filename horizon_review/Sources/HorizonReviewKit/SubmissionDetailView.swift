@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import AppKit
 import SwiftUI
 
 /// One submission, large: the viewer, then everything needed to judge it.
@@ -11,6 +10,8 @@ struct SubmissionDetailView: View {
   let decisions: DecisionContext
   /// Shows a corpus sample. Without it the links are not shown.
   var showSample: ((String) -> Void)?
+  var edits: CatalogEditor?
+  var cameras: [String] = []
   @State private var frame: String?
 
   private var editing: MaskEditContext? {
@@ -30,7 +31,7 @@ struct SubmissionDetailView: View {
         .frame(minHeight: 240, maxHeight: .infinity)
       Divider()
       ScrollView {
-        SubmissionInfoView(submission: submission, showSample: showSample)
+        SubmissionInfoView(submission: submission, showSample: showSample, edits: edits, cameras: cameras)
       }
       .frame(minHeight: 80, idealHeight: 180, maxHeight: 260)
       Divider()
@@ -43,6 +44,8 @@ struct SubmissionDetailView: View {
 struct SubmissionInfoView: View {
   let submission: Submission
   var showSample: ((String) -> Void)?
+  var edits: CatalogEditor?
+  var cameras: [String] = []
   @Environment(\.openURL) private var openURL
 
   var body: some View {
@@ -51,10 +54,14 @@ struct SubmissionInfoView: View {
         if let link = submission.issueLink {
           Button("Open issue on GitHub") { openURL(link) }
         }
-        Button("Show in Finder") { showInFinder() }
+        FolderButtons(folder: submission.folder)
         if submission.masks.contains(where: { $0.revised == true }) {
           Label("mask edited", systemImage: "pencil.circle.fill").foregroundStyle(.orange)
         }
+      }
+      if let edits {
+        CatalogFields(id: submission.id, values: submission.catalog, cameras: cameras, edits: edits)
+          .frame(maxWidth: 420, alignment: .leading)
       }
       Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 3) {
         ForEach(facts, id: \.label) { fact in
@@ -125,14 +132,6 @@ struct SubmissionInfoView: View {
             .foregroundStyle(fit.bad == true ? Color.red : Color.primary)
         }
       }
-    }
-  }
-
-  /// Off the main thread: the folder may be on a mount that does not answer.
-  private func showInFinder() {
-    let folder = submission.folderURL
-    DispatchQueue.global(qos: .userInitiated).async {
-      NSWorkspace.shared.activateFileViewerSelecting([folder])
     }
   }
 }

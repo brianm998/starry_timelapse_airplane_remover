@@ -106,7 +106,7 @@ enum IngestReview {
                 }
             }
             row.findings = report.findings.map(\.line)
-            // the review page reads this; the corpus never does
+            // review.py reads this for Horizon Review; the corpus never does
             let findings = try JSONSerialization.data(
                 withJSONObject: [
                     "findings": row.findings, "duplicate_of": report.duplicateOf,

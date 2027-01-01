@@ -40,14 +40,15 @@ public struct CorpusSample: Identifiable, Equatable, Sendable {
   public let split: String?
   public let inManifest: Bool
   public let notes: String
-  public let ownerNotes: String
-  public let camera: String?
+  public private(set) var ownerNotes: String
+  public private(set) var camera: String?
+  public private(set) var cameraSource: String?
   public let frames: [Frame]
   public let masks: [Mask]
   public let interaction: [Interaction]
   public let error: String?
   /// Everything the search field looks in, folded.
-  let searchText: String
+  private(set) var searchText = ""
 
   /// Unique even if one id is in both kind folders.
   public var id: String { folder.isEmpty ? sampleID : folder }
@@ -73,6 +74,7 @@ public struct CorpusSample: Identifiable, Equatable, Sendable {
     notes = json.string("notes") ?? ""
     ownerNotes = json.string("owner_notes") ?? ""
     camera = json.string("camera")
+    cameraSource = json.string("camera_source")
     frames = (json.objects("frames") ?? []).compactMap { frame in
       guard let file = frame.string("file") else { return nil }
       return Frame(name: frame.string("name") ?? (file as NSString).lastPathComponent, file: file)
@@ -85,8 +87,22 @@ public struct CorpusSample: Identifiable, Equatable, Sendable {
       Interaction(frame: $0.string("frame"), band: $0.string("band"), firstMask: $0.string("first_mask"))
     }
     error = json.string("error")
-    searchText = CorpusFilter.folded(([sampleID, sceneGroup ?? "", camera ?? "", notes, ownerNotes] + tags)
+    searchText = foldedText
+  }
+
+  private var foldedText: String {
+    CorpusFilter.folded(([sampleID, sceneGroup ?? "", camera ?? "", notes, ownerNotes] + tags)
       .joined(separator: "\n"))
+  }
+
+  var catalog: CatalogValues {
+    get { CatalogValues(camera: camera, cameraSource: cameraSource, notes: ownerNotes) }
+    set {
+      camera = newValue.camera
+      cameraSource = newValue.cameraSource
+      ownerNotes = newValue.notes
+      searchText = foldedText
+    }
   }
 
   public var cameraName: String { camera ?? Self.unknown }

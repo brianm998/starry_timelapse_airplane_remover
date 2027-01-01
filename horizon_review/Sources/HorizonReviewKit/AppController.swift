@@ -22,8 +22,11 @@ public final class AppController {
   public let images = FrameImageLoader()
   /// The Corpus section; nothing is read until it is first shown.
   public private(set) lazy var corpus = CorpusBrowser(
-    store: CorpusStore(runner: runner, folders: { [settings] in (settings.corpusFolder, settings.checkoutFolder) }),
+    store: CorpusStore(runner: runner, folders: { [settings] in (settings.corpusFolder, settings.checkoutFolder) },
+                       edits: edits),
     images: images)
+  /// Saves cameras and notes, for both sections.
+  public let edits: CatalogEditor
 
   private let monitor: IncomingMonitor
   private let notifier: any Notifying
@@ -41,7 +44,9 @@ public final class AppController {
     self.notifier = notifier
     self.runner = runner
     self.now = now
-    submissions = SubmissionStore(model: model, settings: settings, runner: runner)
+    let edits = CatalogEditor(runner: runner, folders: { (settings.corpusFolder, settings.checkoutFolder) })
+    self.edits = edits
+    submissions = SubmissionStore(model: model, settings: settings, runner: runner, edits: edits)
     decisions = DecisionQueue(settings: settings, runner: runner, defaults: decisionDefaults)
     submissions.keeps = { [decisions] in decisions.entry($0) != nil }
     decisions.succeeded = { [weak self] id in
@@ -94,7 +99,7 @@ public final class AppController {
     model.notificationsRefused = await notifier.isRefused()
   }
 
-  /// One drain pass, then a scan. The drain's own notification is off: the scan announces what it downloaded.
+  /// One drain pass, then a scan, which announces what it downloaded.
   public func checkGitHubNow() async {
     guard !model.isCheckingGitHub else { return }
     model.isCheckingGitHub = true
@@ -102,8 +107,7 @@ public final class AppController {
     do {
       let result = try await runner.run(Self.python,
                                         arguments: [settings.checkoutFolder + "/" + AppSettings.drainScript],
-                                        environment: ["STAR_HORIZON_CORPUS": settings.corpusFolder,
-                                                      "STAR_HORIZON_NOTIFY": "0"])
+                                        environment: ["STAR_HORIZON_CORPUS": settings.corpusFolder])
       model.checkMessage = Self.message(for: result)
     } catch {
       model.checkMessage = "Could not run the drain: \(error.localizedDescription)"

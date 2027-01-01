@@ -96,8 +96,8 @@ struct DecisionBar: View {
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(10)
-    // read again when the list brings a changed submission
-    .onChange(of: submission, initial: true) { seen = SubmissionDigest.read(folder: submission.folder) }
+    // read again when the list brings a changed submission; a camera or a note saved here is not in submission.json
+    .onChange(of: submission.uncatalogued, initial: true) { seen = SubmissionDigest.read(folder: submission.folder) }
     .alert(DecisionForm.denyQuestion(submission), isPresented: binding(\.confirmingDeny)) {
       Button("Deny and delete", role: .destructive) {
         // The alert has already cleared the flag by the time this runs.

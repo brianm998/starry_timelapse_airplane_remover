@@ -17,7 +17,7 @@ public struct FrameDecision: Codable, Equatable, Sendable {
 /// The owner's choices for one submission.
 struct DecisionForm: Equatable {
   static let precisions = ["exact", "approximate"]
-  /// `TAGS` of horizon_corpus/review.py.
+  /// The scene tags offered (HorizonSubmissionPrompt.tags); a submission's own tags are offered too.
   static let standardTags = ["trees_near", "trees_far", "mountains", "snow", "moon", "clouds",
                              "lit_foreground", "dark_foreground", "water", "city_lights"]
 
@@ -73,10 +73,11 @@ struct DecisionForm: Equatable {
     precision.flatMap { precisions.contains($0) ? $0 : nil }
   }
 
-  /// Whether choices made on `old` still apply: nothing that `submission.json` says has changed. The checks and
-  /// whether it can be decided come from elsewhere.
+  /// Whether choices made on `old` still apply: nothing that `submission.json` says has changed. The checks,
+  /// whether it can be decided, and the camera and notes come from elsewhere.
   static func sameAsDecided(_ old: Submission, _ new: Submission) -> Bool {
     var old = old
+    old.catalog = new.catalog
     old.findings = new.findings
     old.canDecide = new.canDecide
     old.whyNot = new.whyNot

@@ -29,7 +29,9 @@ struct CorpusView: View {
       .opacity(sample == nil ? 1 : 0)
       .disabled(sample != nil)
       if let sample {
-        CorpusDetailView(sample: sample, images: browser.images) { browser.selection = nil }
+        CorpusDetailView(sample: sample, images: browser.images, edits: store.edits,
+                         cameras: browser.cameras(), sameScene: browser.sameScene(as: sample),
+                         select: { browser.selection = $0 }, close: { browser.selection = nil })
           .id(sample.id)
       }
     }
@@ -82,6 +84,14 @@ struct CorpusView: View {
           .foregroundStyle(.orange)
       }
       if store.isLoading { Text("Listing the corpus…").foregroundStyle(.secondary) }
+      if let missing = browser.missingSample {
+        HStack {
+          Label("No sample \(missing) in the corpus\(store.isCached ? "'s saved list" : "").",
+                systemImage: "questionmark.folder")
+            .foregroundStyle(.red)
+          Button("Dismiss") { browser.selection = nil }.controlSize(.small)
+        }
+      }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.horizontal, 8)
