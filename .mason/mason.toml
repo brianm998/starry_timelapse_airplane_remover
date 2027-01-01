@@ -125,6 +125,11 @@ exclude = []
 [ci.agent_runs."pr-gate.yml"]
 max_per_task = 6
 
+# The Windows build, daemon tests and end-to-end jobs alone (docs/decisions/4754-agents-may-start-windows.md). Every listed
+# workflow, and what it calls, uses no secret and no environment: never list cli.yml, which signs releases.
+[ci.agent_runs."windows.yml"]
+max_per_task = 3
+
 # A develop agent may run a script committed on its own branch on marmot with MASON's `run_script`, instead of asking the
 # owner to run it (a GPU profile, for example). Limits are MASON's defaults: 120 minutes a run, 3 runs a task. The script
 # gets the same access as star's suites on that machine. Do not add `folders_read` or `folders_write`: nothing enforces

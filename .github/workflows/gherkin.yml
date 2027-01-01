@@ -46,7 +46,7 @@ name: Gherkin
 # other: one wait for a scarce macOS runner); the cli-macos / mac-gui / desktop-macos / build-macos jobs below are the full matrix's. See "The smoke subset on a PR" in gherkin/README.md.
 #
 # DUPLICATED ON PURPOSE (collapse into reusable workflows later, see gherkin/README.md): the apt/Eigen/
-# Swift/MSVC/StarDecisionTrees setup of cli.yml's `linux`/`macos`/`windows` jobs, the stard build
+# Swift/MSVC/StarDecisionTrees setup of cli.yml's `linux`/`macos` jobs and windows.yml's `windows` job, the stard build
 # steps of kotlin-client.yml's linux-package/windows-package/macos-signed jobs, and cli.yml's
 # ci-assets fetch for the GUI. Their cache keys are shared with those jobs. OpenCV is not duplicated: it comes from opencv.yml
 # (jobs opencv-linux/-macos/-windows below), the artifact opencv-<os> downloaded into opencv/.
@@ -370,8 +370,8 @@ jobs:
         run: gherkin/prove-xctest-features.sh cli gherkin-cli.log $FEATURES
 
   # ─── cli, Windows ────────────────────────────────────────────────────────────
-  # Same toolchain pinning and cache keys as cli.yml's `windows` job and desktop-windows below, so the three share caches.
-  # Packaging and DLL bundling are not under test here (cli.yml's windows / windows-e2e cover them): star.exe runs from the
+  # Same toolchain pinning and cache keys as windows.yml's `windows` job and desktop-windows below, so the three share caches.
+  # Packaging and DLL bundling are not under test here (windows.yml's windows / windows-e2e cover them): star.exe runs from the
   # build tree with the toolchain on PATH.
 
       - name: Upload the validator reports and run configs
@@ -395,7 +395,7 @@ jobs:
     timeout-minutes: ${{ matrix.shard.minutes['90'] }}
     defaults:
       run:
-        shell: bash  # Git Bash; matches cli.yml's `windows` job
+        shell: bash  # Git Bash; matches windows.yml's `windows` job
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -1860,7 +1860,7 @@ jobs:
 
   # ─── desktop, Windows ────────────────────────────────────────────────────────
   # The slowest leg: stard is built from scratch on Windows (cache permitting). Same toolchain pinning as
-  # cli.yml's `windows` job and kotlin-client.yml's `windows-package` job.
+  # windows.yml's `windows` job and kotlin-client.yml's `windows-package` job.
 
   desktop-windows:
     name: desktop (windows-2022) · ${{ matrix.shard.label }}
@@ -1875,7 +1875,7 @@ jobs:
     timeout-minutes: ${{ matrix.shard.name == 'ui' && 180 || matrix.shard.minutes['90'] }}
     defaults:
       run:
-        shell: bash  # Git Bash; matches cli.yml's `windows` job
+        shell: bash  # Git Bash; matches windows.yml's `windows` job
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       # Test data comes from the `test-data` release via test_data/datasets.json (see test_data/README.md); the list of what

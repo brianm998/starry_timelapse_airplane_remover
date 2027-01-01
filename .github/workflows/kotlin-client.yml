@@ -330,7 +330,7 @@ jobs:
           if-no-files-found: error
 
   # ─── Windows installer (.exe) ─────────────────────────────────────────────────
-  # Same idea as linux-package, but for Windows — reusing cli.yml's `windows`
+  # Same idea as linux-package, but for Windows — reusing windows.yml's `windows`
   # job's MSVC/SDK pinning (needed for the Swift/Clang toolchain, same reasons
   # documented there), OpenCV from opencv.yml and its StarDecisionTrees cache key.
   windows-package:
@@ -345,7 +345,7 @@ jobs:
       && needs.opencv-windows.result == 'success' }}
     defaults:
       run:
-        shell: bash  # Git Bash; matches cli.yml's `windows` job
+        shell: bash  # Git Bash; matches windows.yml's `windows` job
     env:
       STAR_BUILD_NUMBER: ${{ needs.resolve-release.outputs.build }}
     steps:
@@ -354,7 +354,7 @@ jobs:
       - name: Set up Swift
         uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257 # was @main, pinned 2026-12-12
         with:
-          # See cli.yml's `windows` job for the Swift version and why the MSVC/SDK
+          # See windows.yml's `windows` job for the Swift version and why the MSVC/SDK
           # pin below is needed — same toolchain, same StarCore/StarCpp sources.
           swift-version: swift-6.4.4-release
           swift-build: 6.4.4-RELEASE
@@ -373,7 +373,7 @@ jobs:
         uses: ./.github/actions/msvc-14-40
 
       - name: Pin MSVC dev env to 14.40 + Windows SDK 10.0.22621.0
-        # See cli.yml's `windows` job for the full explanation of why both pins
+        # See windows.yml's `windows` job for the full explanation of why both pins
         # are needed (a Clang module cycle on the default SDK, an STL
         # static_assert on the default toolset).
         shell: pwsh
@@ -432,7 +432,7 @@ jobs:
               }
           }
 
-      # OpenCV comes from opencv.yml (the opencv-windows job), as in cli.yml's `windows` job.
+      # OpenCV comes from opencv.yml (the opencv-windows job), as in windows.yml's `windows` job.
       - name: Download OpenCV
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
@@ -453,7 +453,7 @@ jobs:
 
       - name: Build stard (release)
         working-directory: daemon
-        # See release_windows.sh's CL note (cli.yml `windows` job): do not set
+        # See release_windows.sh's CL note (windows.yml `windows` job): do not set
         # CL=/D... globally, it breaks OpenCV's CMake compiler probe.
         # The link: gradle stages stard from daemon/.build/release.
         run: |

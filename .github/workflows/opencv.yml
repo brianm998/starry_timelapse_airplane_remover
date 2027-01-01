@@ -1,6 +1,6 @@
 name: opencv
 
-# The one place OpenCV is built in CI. Reused with `uses:` by cli.yml, pr-gate.yml and wgpu.yml (one call per
+# The one place OpenCV is built in CI. Reused with `uses:` by cli.yml, windows.yml, pr-gate.yml and wgpu.yml (one call per
 # OS, so Linux never waits on macOS). Per requested platform, the first of three tiers that has it wins:
 #   1. actions/cache, key <prefix>-<opencv/cache_key.sh>
 #   2. the asset <prefix>-<opencv/cache_key.sh>.tar.gz of the `opencv-prebuilt` pre-release (opencv/ci_release_asset.sh)
