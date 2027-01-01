@@ -15,8 +15,8 @@ name: pr-gate
 # when they fail on a PR where develop passes them. The full Gherkin matrix is post-merge only.
 #
 # Windows: only the `desktop` job (the Kotlin unit tests, which need just JDK 21 and Gradle) runs there. The
-# cli's Windows build (cli.yml's windows job needs ~190 lines of MSVC/SDK pinning and is red on develop
-# today) is not in this gate; it joins once that is fixed.
+# cli's Windows build and end-to-end jobs are windows.yml, which is not in this gate: cli.yml calls it on every
+# push but not on a pull request, and an agent can start it by hand on its own branch.
 
 on:
   pull_request:
@@ -184,6 +184,9 @@ jobs:
 
       - name: macOS nightly runs the same commands as the jobs it copies
         run: python3 .github/scripts/test_macos_nightly.py
+
+      - name: The workflows agents may start (their own tests), and cli.yml calls windows.yml
+        run: python3 .github/scripts/test_agent_workflows.py
 
       - name: The macOS proof on our own Mac (its own tests)
         run: python3 gherkin/tests/test_mac_local.py

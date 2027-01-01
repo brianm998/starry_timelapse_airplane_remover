@@ -322,7 +322,7 @@ every batch (MSVC install, the stard and validator builds), so Windows runs post
 `windows: skip` to `gherkin.yml` on a `pull_request` and `windows: run` otherwise. On the push to `develop` the Windows jobs run
 (`windows: run`). A Windows-only break is therefore found on `develop` by the
 post-merge watch (a ticket after two red runs), not on the PR; `workflow_dispatch` and the nightly still run every leg. `cli.yml`
-("CLI Build") does the same for `Windows (windows-2022)` and `windows-e2e`: skipped on a PR, run on every push.
+("CLI Build") does the same for its `windows` job, which calls `windows.yml` (build, daemon tests, end-to-end): skipped on a PR, run on every push.
 
 **macOS on a PR.** macOS runners are the scarce ones (queues of 40 minutes), so a PR starts a macOS job only for what is specific to
 macOS. `cli-macos` and `desktop-macos` run the same feature as `cli-linux` and `desktop-linux` on code that has no macOS guards, so

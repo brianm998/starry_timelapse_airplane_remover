@@ -4,8 +4,8 @@ name: CLI Build
 # The same list is decided in pr-gate.yml's `changes` job: keep the two in step.
 # No tag push starts this workflow: release builds run by dispatch only, on MASON's release/X.Y.Z-N tag. A plain
 # release/X.Y.Z tag is added afterwards with the same files (scripts/plain-release.sh, decision 4327), and must not build.
-# A pull request (the batch PR) skips the Windows jobs, `windows` and `windows-e2e`: they are the slowest legs and run post-merge on
-# the push to develop instead.
+# A pull request (the batch PR) skips the Windows jobs (the `windows` job, which calls windows.yml): they are the slowest legs
+# and run post-merge on the push to develop instead.
 on:
   push:
     branches: [main, develop]
@@ -174,19 +174,24 @@ jobs:
     with:
       platforms: macos
 
-  opencv-windows:
+  # ─── Windows ─────────────────────────────────────────────────────────────────
+  # The Windows jobs (OpenCV, build and daemon tests, end-to-end) are windows.yml, which an agent can also start on its own
+  # branch. Windows is the slowest leg, so a pull request skips it. It runs on every push (develop, main, release tags) and
+  # workflow_dispatch. The develop push is where a Windows break is found; the pipeline's post-merge watch files a ticket
+  # when it is red on two runs. The call passes no secrets: windows.yml must need none.
+  windows:
     needs: resolve-release
-    name: OpenCV (windows)
-    # the Windows jobs run on everything but a pull request (see the header of the Windows section)
     if: >-
       ${{ !cancelled()
       && (needs.resolve-release.result == 'success' || !(startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'))
       && github.event_name != 'pull_request' }}
+    # opencv.yml, which windows.yml calls, asks for contents: write
     permissions:
       contents: write
-    uses: ./.github/workflows/opencv.yml
+    uses: ./.github/workflows/windows.yml
     with:
-      platforms: windows
+      build: ${{ needs.resolve-release.outputs.build }}
+      release: ${{ startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch' }}
 
   linux:
     name: Linux (ubuntu-24.04)
@@ -681,257 +686,6 @@ jobs:
         if: always()
         run: bash scripts/release/macos-testflight.sh cleanup
 
-  # ─── Windows ─────────────────────────────────────────────────────────────────
-  # Windows is the slowest leg of a batch (~18 min here, plus windows-e2e), so a pull request skips it (and opencv-windows, and
-  # windows-e2e through `needs`). It runs on every push (develop, main, release tags) and workflow_dispatch. The develop push is
-  # where a Windows break is found; the pipeline's post-merge watch files a ticket when the job is red on two runs.
-  windows:
-    name: Windows (windows-2022)
-    needs: [resolve-release, opencv-windows]
-    if: >-
-      ${{ !cancelled()
-      && github.event_name != 'pull_request'
-      && needs.opencv-windows.result == 'success' }}
-    runs-on: windows-2022
-    timeout-minutes: 120
-    defaults:
-      run:
-        shell: bash  # Git Bash; release_windows.sh requires it
-    env:
-      STAR_BUILD_NUMBER: ${{ needs.resolve-release.outputs.build }}
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-
-      - name: Set up Swift
-        uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257 # main as of 2026-12-02
-        with:
-          # The same Swift as the Linux builds (docs/decisions/4065-windows-swift-6-4-4.md); move them together,
-          # and rename the dt-windows-swift* cache keys with it.
-          #
-          # StarCpp/Package.swift still passes _ALLOW_COMPILER_AND_STL_VERSION_MISMATCH for the MSVC STL.
-          swift-version: swift-6.4.4-release
-          swift-build: 6.4.4-RELEASE
-
-      - name: Install Eigen3 to C:/eigen3
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          Invoke-WebRequest `
-            -Uri 'https://gitlab.com/libeigen/eigen/-/archive/3.4.0/eigen-3.4.0.zip' `
-            -OutFile "$env:RUNNER_TEMP\eigen.zip"
-          Expand-Archive -Path "$env:RUNNER_TEMP\eigen.zip" -DestinationPath C:\
-          Move-Item C:\eigen-3.4.0 C:\eigen3
-
-      - name: Show toolchain
-        run: |
-          swift --version
-          cmake --version
-          perl --version | head -2
-
-      - name: MSVC 14.40 toolset (cached)
-        uses: ./.github/actions/msvc-14-40
-
-      - name: Pin MSVC dev env to 14.40 + Windows SDK 10.0.22621.0
-        # gha-setup-swift activates the latest toolset + SDK via vcvars64. We
-        # need to override BOTH:
-        #
-        #   * MSVC 14.40 (not 14.44) — see install step above.
-        #
-        #   * Windows SDK 10.0.22621.0 (not the current default 10.0.26100.0).
-        #     The 26100 ucrt's <wchar.h> unconditionally `#include <intrin.h>`,
-        #     which makes Clang build the _visualc_intrinsics module while
-        #     building the ucrt module — and _visualc_intrinsics transitively
-        #     includes <malloc.h> from ucrt, producing
-        #         cyclic dependency in module 'ucrt':
-        #             ucrt -> _visualc_intrinsics -> ucrt
-        #     The cycle kills every Swift compile. SDK 22621 predates that
-        #     wchar.h change. windows-2022 has it preinstalled alongside 26100.
-        #
-        # vcvars64.bat positional arg #1 is the SDK version; -vcvars_ver=
-        # pins the MSVC toolset. Capture the resulting env and push it through
-        # GITHUB_ENV so subsequent steps inherit it.
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $vsPath = 'C:\Program Files\Microsoft Visual Studio\2022\Enterprise'
-          $vcvars = "$vsPath\VC\Auxiliary\Build\vcvars64.bat"
-          $output = & cmd /c "`"$vcvars`" 10.0.22621.0 -vcvars_ver=14.40 && set"
-          $tv = ($output | Where-Object { $_ -like 'VCToolsVersion=*' }) -replace '^VCToolsVersion=',''
-          $sv = ($output | Where-Object { $_ -like 'WindowsSDKVersion=*' }) -replace '^WindowsSDKVersion=','' -replace '\\$',''
-          Write-Host "VCToolsVersion=$tv WindowsSDKVersion=$sv"
-          if ($tv -notlike '14.40.*') { throw "Expected VCToolsVersion 14.40.*, got '$tv'" }
-          if ($sv -ne '10.0.22621.0') { throw "Expected WindowsSDKVersion 10.0.22621.0, got '$sv'" }
-          $wanted = @(
-              'INCLUDE','LIB','LIBPATH','PATH',
-              'VCINSTALLDIR','VCToolsInstallDir','VCToolsVersion',
-              'VSINSTALLDIR','WindowsSdkDir','WindowsSDKVersion','UCRTVersion'
-          )
-          foreach ($line in $output) {
-              if ($line -match '^([A-Za-z_][A-Za-z0-9_(\)]*)=(.*)$') {
-                  $name = $matches[1]; $value = $matches[2]
-                  if ($wanted -contains $name) {
-                      "$name=$value" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-                  }
-              }
-          }
-          $ver    = ($output | Where-Object { $_ -match '^VCToolsVersion='     }) -replace '^VCToolsVersion=', ''
-          $sdkVer = ($output | Where-Object { $_ -match '^WindowsSDKVersion='  }) -replace '^WindowsSDKVersion=', ''
-          $ucrt   = ($output | Where-Object { $_ -match '^UCRTVersion='        }) -replace '^UCRTVersion=', ''
-          Write-Host "Active VCToolsVersion:    $ver"
-          Write-Host "Active WindowsSDKVersion: $sdkVer"
-          Write-Host "Active UCRTVersion:       $ucrt"
-
-      - name: Install Swift modulemaps into the pinned SDK and MSVC toolset
-        # Swift's Windows installer copies modulemap/apinotes files from
-        # $SDKROOT\usr\share\ into the Windows SDK and the MSVC toolset. We
-        # switch both to non-default versions, so the pinned include
-        # directories need those files too: without them Swift's Clang
-        # importer fails with errors like
-        #     <unknown>:0: error: cannot load underlying module for 'WinSDK'
-        # The file names below are those of Swift 6.4. The compiler can inject
-        # these maps itself, but (inferred, not confirmed) into the SDK it
-        # finds on its own rather than the pinned 22621, hence the copy.
-        #
-        # A missing source file is skipped, not fatal; the listing printed
-        # first shows what the toolchain really ships.
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $share = Join-Path $env:SDKROOT 'usr\share'
-          # A warning, not an error: a toolchain without this folder has no files to copy, and the build says if it needed them.
-          if (-not (Test-Path $share)) {
-              Write-Host "::warning::Swift SDK share dir not found at $share (SDKROOT=$env:SDKROOT); no modulemaps copied"
-              exit 0
-          }
-          Write-Host "Files in ${share}:"
-          Get-ChildItem $share | ForEach-Object { Write-Host "  $($_.Name)" }
-
-          # Normalise WindowsSDKVersion (vcvars emits it with a trailing '\').
-          $sdkVer = $env:WindowsSDKVersion.TrimEnd('\')
-          $sdkInc = Join-Path $env:WindowsSdkDir "Include\$sdkVer"
-          $vcInc  = Join-Path $env:VCToolsInstallDir 'include'
-
-          $copies = @(
-              @{ src='ucrt.modulemap';          dst=(Join-Path $sdkInc 'ucrt\module.modulemap')   },
-              @{ src='winsdk_um.modulemap';     dst=(Join-Path $sdkInc 'um\module.modulemap')     },
-              @{ src='winsdk_shared.modulemap'; dst=(Join-Path $sdkInc 'shared\module.modulemap') },
-              @{ src='vcruntime.modulemap';     dst=(Join-Path $vcInc  'module.modulemap')        },
-              @{ src='vcruntime.apinotes';      dst=(Join-Path $vcInc  'vcruntime.apinotes')      }
-          )
-          foreach ($c in $copies) {
-              $src = Join-Path $share $c.src
-              if (Test-Path $src) {
-                  $dstDir = Split-Path $c.dst -Parent
-                  New-Item -ItemType Directory -Force -Path $dstDir | Out-Null
-                  Copy-Item -Force $src $c.dst
-                  Write-Host "Copied $($c.src) -> $($c.dst)"
-              } else {
-                  Write-Host "Skipped (missing in this Swift toolchain): $src"
-              }
-          }
-
-      - name: Download OpenCV
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: opencv-windows
-          path: opencv
-
-      - name: Cache StarDecisionTrees
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: |
-            StarDecisionTrees/lib/release/windows
-            StarDecisionTrees/include/release/windows
-          key: dt-windows-swift6.4.4-msvc14.40-sdk22621-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
-
-      - name: Add NSIS to PATH
-        shell: pwsh
-        run: |
-          if (-not (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) {
-              choco install nsis --yes --no-progress
-          }
-          "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-
-      - name: Build CLI (.zip + NSIS installer)
-        # NOTE: do not set CL=/D... here. It propagates to every cl.exe invocation
-        # including OpenCV's CMake compiler-identification probe, which then
-        # silently fails ("No CMAKE_CXX_COMPILER could be found"). The
-        # _ALLOW_COMPILER_AND_STL_VERSION_MISMATCH macro is applied surgically
-        # in StarCpp/Package.swift instead, where it only affects StarCpp's
-        # C++ files (which include the MSVC STL headers that need the bypass).
-        run: bash release_windows.sh 2>&1 | tee release-windows.log
-
-      - name: Smoke-test CLI
-        run: |
-          cli/.build/release/star.exe -l info test_data/test_a7sii_10 star-smoke-output
-          # Count the visible directory entries as in the existing smoke test.
-          # shellcheck disable=SC2012
-          ACTUAL=$(ls -1 star-smoke-output/ | wc -l | tr -d ' ')
-          if [ "$ACTUAL" -ne 19 ]; then
-            echo "::error::Expected 19 output files, got $ACTUAL"
-            ls -la star-smoke-output/ || true
-            exit 1
-          fi
-          echo "Smoke test passed: $ACTUAL/19 output files"
-
-      # docs/decisions/3533-ci-warning-gate.md. Not on a release: a warning never blocks one.
-      - name: No new compiler warnings
-        if: ${{ !startsWith(github.ref, 'refs/tags/release/') && github.event_name != 'workflow_dispatch' }}
-        run: python scripts/ci/check_warnings.py --must-compile star --must-compile StarCore release-windows.log
-
-      - name: Upload .zip artifact
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: star-windows-zip
-          path: cli/.build/*.zip
-          if-no-files-found: error
-          # cli/.build is hidden; upload-artifact@v4 skips hidden paths by default.
-          include-hidden-files: true
-
-      - name: Upload NSIS installer artifact
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: star-windows-setup
-          path: cli/.build/*_setup.exe
-          if-no-files-found: error
-          include-hidden-files: true
-
-      # The daemon's Windows-only behaviour (file replace, stdio setup) is compiled and run nowhere else. After the uploads, so
-      # a red test does not lose the packages.
-      - name: Prefer the Swift toolchain's clang/lld-link on PATH
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          # The Pin step put vcvars' PATH in GITHUB_ENV, which lists VS's and
-          # LLVM's clang/lld-link ahead of the Swift toolchain's. A newer
-          # lld-link rejects a flag swiftc passes ("lld-link: error: not
-          # supported"). GITHUB_PATH prepends, so it wins over that PATH.
-          $swiftBin = Split-Path -Parent (Get-Command swift).Source
-          Write-Host "Swift toolchain bin: $swiftBin"
-          $swiftBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-
-      # Every daemon test file but those daemon/Package.swift excludes, each with its reason. Flags as in gherkin.yml's Windows
-      # `swift test`.
-      - name: Daemon tests
-        timeout-minutes: 45
-        run: |
-          scripts/ci/swift-resolve-retry.sh daemon
-          # Before the tests: they run daemon/.build/release/stard.exe, and skip quietly when it is not there.
-          scripts/swift-bin-link.sh daemon
-          swift test -c release -Xswiftc -enable-testing --disable-swift-testing --package-path daemon 2>&1 | tee daemon-windows-test.log
-
-      - name: Prove the daemon tests ran (not a vacuous green)
-        run: |
-          scripts/ci/prove-tests-ran.sh daemon-windows-test.log 351 50 "Windows daemon"
-          if grep -E "Test Case '[^']*LabelImageCacheTests[. ][^']*' failed" daemon-windows-test.log; then
-            echo "::error::a LabelImageCacheTests case failed"
-            exit 1
-          fi
-          if ! grep -Eq "Test Case '[^']*LabelImageCacheTests[. ][^']*' passed" daemon-windows-test.log; then
-            echo "::error::no LabelImageCacheTests case passed: the tests did not run"
-            exit 1
-          fi
-
   # ─── End-to-end: the packaged CLI, installed the way a user installs it ──────────────────────
   # Each runs the package a build job above produced, on a FRESH runner (cli/packaging/self-test.sh):
   # `star --help` in English and Spanish must print text rather than message keys, --list-languages
@@ -942,8 +696,7 @@ jobs:
   # absolute path of the build directory, so a star shipped without StarCore_StarCore.resources
   # works on the machine that built it — including every build job above — and dies (before
   # b3650af6) or prints keys instead of text (after) on every other. These jobs are what would
-  # have caught it. The Windows zip and setup also have to carry the Swift runtime DLLs and the
-  # Visual C++ runtime for the same reason (cli/packaging/check-windows-dependencies.sh).
+  # have caught it. The Windows end-to-end job is in windows.yml.
   linux-e2e:
     name: Linux end-to-end (installed .deb)
     runs-on: ubuntu-24.04
@@ -1089,89 +842,6 @@ jobs:
       - name: star self-test
         run: bash scripts/release/macos-cli-e2e.sh self-test /usr/local/bin/star e2e-work
 
-  windows-e2e:
-    name: Windows end-to-end (zip and setup.exe)
-    runs-on: windows-2022
-    timeout-minutes: 20
-    needs: windows
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          sparse-checkout: |
-            cli/packaging
-            test_data/test_a7sii_10
-
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: star-windows-zip
-          path: e2e-zip
-
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: star-windows-setup
-          path: e2e-setup
-
-      - name: Unpack the zip
-        # Windows PowerShell, which is what release_windows.sh builds the zip with.
-        shell: powershell
-        run: |
-          $zip = (Get-ChildItem e2e-zip\*.zip).FullName
-          Expand-Archive -Path $zip -DestinationPath e2e-unzipped
-          Get-ChildItem -Recurse e2e-unzipped | Select-Object -First 80 -ExpandProperty FullName
-
-      - name: Licence files are in the zip
-        run: |
-          for f in COPYING THIRD-PARTY-NOTICES.txt; do
-            test -s "$(ls -d e2e-unzipped/*/)$f" || { echo "::error::$f is missing or empty in the zip"; exit 1; }
-          done
-
-      - name: star.exe's DLL dependencies (zip)
-        # dumpbin /dependents, from Visual Studio on the runner: every DLL star.exe needs must be in
-        # the package or be part of Windows. Running star.exe cannot prove the Visual C++ runtime is
-        # bundled, because the runner has it installed and a user's machine may not; and it names
-        # only the first missing DLL, as an exit code.
-        run: bash cli/packaging/check-windows-dependencies.sh "$(ls e2e-unzipped/*/star.exe)"
-
-      - name: star self-test (zip)
-        run: bash cli/packaging/self-test.sh "$(ls e2e-unzipped/*/star.exe)" e2e-work-zip
-
-      - name: Install with the NSIS installer
-        shell: powershell
-        run: |
-          $setup = (Get-ChildItem e2e-setup\*_setup.exe).FullName
-          $dir = Join-Path $env:GITHUB_WORKSPACE 'e2e-installed'
-          # /S is silent; /D= sets the install directory, must come last and be unquoted.
-          $p = Start-Process -FilePath $setup -ArgumentList '/S', "/D=$dir" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "the installer exited $($p.ExitCode)" }
-          Get-ChildItem -Recurse $dir | Select-Object -First 60 -ExpandProperty FullName
-
-      - name: Licence files are installed by setup.exe
-        run: |
-          for f in COPYING THIRD-PARTY-NOTICES.txt; do
-            test -s "e2e-installed/$f" || { echo "::error::$f is missing or empty in the install directory"; exit 1; }
-          done
-
-      - name: star.exe's DLL dependencies (installed by setup.exe)
-        run: bash cli/packaging/check-windows-dependencies.sh e2e-installed/star.exe
-
-      - name: star self-test (installed by setup.exe)
-        run: bash cli/packaging/self-test.sh e2e-installed/star.exe e2e-work-installed --help-only
-
-      - name: Uninstall
-        # The uninstaller has to take the resources folder with it. `_?=` makes it run in place and
-        # wait (it normally copies itself to %TEMP% and returns at once), which leaves
-        # uninstall.exe behind: that, and nothing else, may remain.
-        shell: powershell
-        run: |
-          $dir = Join-Path $env:GITHUB_WORKSPACE 'e2e-installed'
-          $p = Start-Process -FilePath "$dir\uninstall.exe" -ArgumentList '/S', "_?=$dir" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "the uninstaller exited $($p.ExitCode)" }
-          $left = Get-ChildItem $dir -Force | Where-Object { $_.Name -ne 'uninstall.exe' }
-          if ($left) { throw "the uninstaller left behind: $($left.Name -join ', ')" }
-
   # ─── Draft GitHub Release ────────────────────────────────────────────────────
   # Attach the tested installers to MASON's existing draft.
   release-upload:
@@ -1180,7 +850,7 @@ jobs:
     timeout-minutes: 30
     # Dry runs package the checked-out tree's version and skip publication.
     if: needs.resolve-release.outputs.tag != '' && needs.resolve-release.outputs.dry_run != 'true'
-    needs: [resolve-release, release-guard, linux, macos-signed-release, windows, linux-e2e, macos-e2e, macos-signed-e2e, windows-e2e, macos-testflight]
+    needs: [resolve-release, release-guard, linux, macos-signed-release, windows, linux-e2e, macos-e2e, macos-signed-e2e, macos-testflight]
     permissions:
       contents: write
     steps:

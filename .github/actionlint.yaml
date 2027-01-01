@@ -1,0 +1,10 @@
+# actionlint's list of runner labels it does not know yet.
+self-hosted-runner:
+  labels:
+    - xcode-27 # GitHub's Xcode 27 image (cli.yml's macos-signed-release)
+
+paths:
+  .github/workflows/pr-gate.yml:
+    ignore:
+      # a false positive: `$class[. ]` inside a grep pattern is the variable followed by a bracket expression, not an array
+      - 'SC1087'
