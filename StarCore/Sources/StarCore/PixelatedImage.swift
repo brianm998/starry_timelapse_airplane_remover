@@ -529,6 +529,12 @@ extension PixelatedImage {
     public struct DPHorizonPrepared: Sendable {
         let prepared: PixelatedImageBridge.DPHorizonPrepared
 
+        /// How strong an edge the line `horizonY` (first ground row per column) runs along:
+        /// the mean vertical gradient beside it, 0...1. Nil columns are skipped.
+        public func edgeSupport(_ horizonY: [Int?]) -> Double {
+            prepared.edgeSupport(rowPerColumn: horizonY.map { Int32($0 ?? -1) })
+        }
+
         public func detect(smoothnessLambda: Double = 2.0, sobelWeight: Double = 0.6,
                            cannyWeight: Double = 0.4, searchTopFraction: Double = 0.0,
                            searchBottomFraction: Double = 1.0) throws -> PixelatedImage {

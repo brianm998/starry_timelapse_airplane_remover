@@ -159,6 +159,14 @@ public enum PixelatedImageBridge {
                                        searchTopFraction, searchBottomFraction) else { return nil }
             return MatWrapper(ref: r)
         }
+
+        /// See `pib_dp_edge_support`. -1 in `rowPerColumn` skips that column.
+        public func edgeSupport(rowPerColumn: [Int32]) -> Double {
+            rowPerColumn.withUnsafeBufferPointer { buf in
+                guard let base = buf.baseAddress else { return 0 }
+                return pib_dp_edge_support(ref, base, Int32(buf.count))
+            }
+        }
     }
 
     public static func dpHorizonPrepare(_ img: MatWrapper, cannyMin: Double, cannyMax: Double,
