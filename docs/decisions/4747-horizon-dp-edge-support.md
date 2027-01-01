@@ -20,7 +20,7 @@ columns off from 0.2% to 3.6%.
 
 ## Rejected
 
-All on the dev split, per-frame p95. "Canny" is the fraction of columns with a Canny edge within 2 rows.
+All on the dev split, per-frame p95, measured before task #4986 landed. "Canny" is the fraction of columns with a Canny edge within 2 rows.
 
 - coverage * Canny, alone, blended half and half with smoothness, or times smoothness: the a7riii aurora sample went
   from 3.96 to about 12.
