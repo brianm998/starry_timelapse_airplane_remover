@@ -39,3 +39,8 @@ A blob of more than 1000 pixels is sampled at 1000 of them. A frame's original i
 - A star that stays hidden in all eight frames, or one near the sequence's ends with few frames to look in, is not
   helped.
 - A spot of the sky where a different star or a second trail happens to be counts as a match for the pixels it covers.
+
+## Result: not passed (scored once)
+
+Pooled precision 0.148 against the forests' 0.689, and mean precision 0.745 against 0.761; recall was higher in both.
+No model ships, and no other rule, offset set or feature definition was tried. Numbers: docs/stages/s4852.md.
