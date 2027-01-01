@@ -424,7 +424,13 @@ public enum CombinedHorizonDetector {
                 bestHorizon = horizonY
             }
         }
-        if let bestHorizon {
+        if var bestHorizon {
+            if params.chainStairSteps && prior == nil {
+                // Not DP: its near-flat line is the degenerate answer among the base methods.
+                bestHorizon = recoverFallenWalker(bestHorizon, walkers: horizons, seed: seedY,
+                                                  witnesses: [otsuY ?? [], sioxResult, gradResult, texResult],
+                                                  imageHeight: imgH)
+            }
             // Not under a prior: there the seed is bounded to it, and the walker must stay
             // within the band of that seed.
             let bounded = boundedBySeed(bestHorizon, seed: seedY, imageHeight: imgH,
@@ -447,6 +453,30 @@ public enum CombinedHorizonDetector {
 
         Log.i("CombinedHorizonDetector: done, horizon Y range [\(horizonMask.horizonTopY)..\(horizonMask.horizonBottomY)]")
         return horizonMask
+    }
+
+    /// How many base methods must stand by the seed, within half its band, for
+    /// `recoverFallenWalker` to take the seed's side.
+    static let fallenWalkerWitnesses = 2
+
+    /// The brush with the best self score is picked for the whole width, and self score only
+    /// measures smoothness: on some columns it has dropped below the ridge (a9-3, onto the water
+    /// line) where another brush stayed on it.  A column of `chosen` more than a seed band below
+    /// the seed takes the walker nearest the seed, if one is within a band of it and at least
+    /// `fallenWalkerWitnesses` of `witnesses` (base method lines) are within half a band of the
+    /// seed.  Without that backing the seed may be the wrong one (cloud over an aurora) and the
+    /// fallen walker right, so the column stays.  Nil columns stay nil.  Unguided per-frame only.
+    static func recoverFallenWalker(_ chosen: [Int?], walkers: [[Int?]], seed: [Int?],
+                                    witnesses: [[Int?]], imageHeight: Int) -> [Int?] {
+        let band = max(2, Int(Double(imageHeight) * seedBandFraction))
+        func value(_ line: [Int?], _ x: Int) -> Int? { x < line.count ? line[x] : nil }
+        return chosen.enumerated().map { x, y in
+            guard let y, let s = value(seed, x), y - s > band else { return y }
+            let backing = witnesses.compactMap { value($0, x) }.filter { abs($0 - s) <= band / 2 }
+            guard backing.count >= fallenWalkerWitnesses else { return y }
+            let inside = walkers.compactMap { value($0, x) }.filter { abs($0 - s) <= band }
+            return inside.min { abs($0 - s) < abs($1 - s) } ?? y
+        }
     }
 
     /// Flattens isolated excursions (dashes) of the per-column horizon: a column whose Y differs
@@ -825,9 +855,9 @@ public enum CombinedHorizonDetector {
     /// per-frame walker that climbed.
     static let climbedWalkerLift = 0.25
 
-    /// A stretch of seed within 1px over at least this fraction of the width (1/5) is taken as
+    /// A stretch of seed within 1px over at least this fraction of the width (1/7) is taken as
     /// degenerate by `boundedBySeed`.
-    static let flatSeedRunFraction = 5
+    static let flatSeedRunFraction = 7
 
     /// How many seed bands the walker must be from a degenerate seed to be believed over it.
     static let flatSeedOverrideBands = 2.5
