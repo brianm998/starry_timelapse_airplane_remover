@@ -373,6 +373,19 @@ public enum CombinedHorizonDetector {
             combinedY = boundedByPrior(combinedY, prior: prior)
         }
 
+        // Over black ground the base methods can all sit on cloud edges well above the ridge
+        // (decision 4726).  Per-frame only, like the rules in `boundedBySeed`.
+        var trustedRidge: [Int]? = nil
+        if params.chainStairSteps && prior == nil,
+           let ridge = try await NativeWork.runUnlessCancelled({ HorizonGroundRidge.estimate(image: image) }) {
+            let lowered = HorizonGroundRidge.loweredSeed(combinedY, ridge: ridge, imageHeight: imgH)
+            if lowered != combinedY {
+                Log.i("CombinedHorizonDetector: seed lowered onto the ridge over the black ground")
+                combinedY = lowered
+                trustedRidge = ridge
+            }
+        }
+
         Log.i("CombinedHorizonDetector: combined using \(methods.map { "\($0.name)(\(String(format: "%.2f", $0.confidence)))" }.joined(separator: ", "))")
 
         // Try each brush radius and pick the best result
@@ -425,7 +438,9 @@ public enum CombinedHorizonDetector {
             // within the band of that seed.
             let bounded = boundedBySeed(bestHorizon, seed: seedY, imageHeight: imgH,
                                         perFrame: params.chainStairSteps && prior == nil)
-            let guarded = suppressSpikes(bounded, imageWidth: imgW, imageHeight: imgH,
+            // The walker climbs from a dim ridge into the glow above it.
+            let held = trustedRidge.map { HorizonGroundRidge.held(bounded, onOrBelow: $0) } ?? bounded
+            let guarded = suppressSpikes(held, imageWidth: imgW, imageHeight: imgH,
                                         chainSteps: params.chainStairSteps)
             bestMask = PixelatedImage(mat: PixelatedImageBridge.binaryHorizonMask(
               width: Int32(imgW), height: Int32(imgH), horizonY: guarded))
