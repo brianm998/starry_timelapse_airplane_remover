@@ -1,14 +1,20 @@
 # Neural nets in star: what to use pronghorn and marmot for
 
-A high-level proposal, written 2026-12-27 on `develop` at `5e28d82df`. No star code has changed.
+A high-level proposal, written 2026-12-27 on `develop` at `5e28d82df`, updated 2026-12-31. No star code has changed.
+
+**Where it stands on 2026-12-31**
+
+* **Use 1, the horizon network: trained, and it passed its holdout check** for moving cameras, 0.14 against star's 0.48. Results
+  are under "Use 1". What comes next is in `HORIZON_NETWORK_INTEGRATION_PLAN.md`, which replaces "How it joins star" and "Shipping to every platform" here
+  for this network.
+* **Use 2, the blob network: not started.**
 
 ## Summary
 
 * **Speed is no longer the obstacle.** A horizon network at 1536x1024 takes 14 ms per frame on
   pronghorn's Neural Engine, and the Neural Engine runs beside a busy GPU at almost no cost to it.
-* **Training data is the obstacle**, for both uses worth pursuing.
-* **Build first: a horizon network for moving cameras.** Star's own detector is weakest there, and the
-  disks hold enough extra shoots to retry last month's experiment properly.
+* **Training data was the obstacle** for both uses. For horizons, starting from a pretrained network got round it.
+* **Built first: a horizon network for moving cameras.** Star's own detector is weakest there.
 * **Build second: a small network that looks at each blob's pixels** and helps decide airplane, satellite,
   meteor or junk. It waits for the boosted-tree models, which are trained but were never cleared to ship.
 * **Neither makes star faster.** Both are about better results.
@@ -70,7 +76,25 @@ With the larger U-Net, in frames per second:
 The experiment's network scored 0.70 and 2.06. Star has passed it since, so the bar is higher now.
 Stationary cameras are largely solved. The room is in moving cameras, where the worst sample is at 1.17.
 
-**Why a retry could go differently**
+**Results, 2026-12-31.** Moving cameras, error as % of frame height, average of the runs. Development shoots were scored by networks that never
+saw that place.
+
+| | runs | average | p95 | verdict |
+|---|---|---|---|---|
+| star, 4 development shoots | | 0.47 | 2.07 | |
+| small network | 1 | 0.84 | 3.32 | no |
+| deeper network, smoothed line | 3 | 0.42 | 2.00 | no: runs differed too much |
+| pretrained encoder (ResNet-18) | 3 | 0.19 | 0.70 | much better, but worse than star on `10_17_2026-a9-1` |
+| star, 2 holdout shoots | | 0.48 | 2.35 | |
+| pretrained encoder, 2 holdout shoots, read once | 3 | 0.14 | 0.56 | **go** |
+
+* A third holdout shoot has approximate masks. The network missed 0.001% of its sky (star 0.10%) and took no ground for sky (star 0.23%).
+* The preset rule allowed no shoot more than twice as bad as star. `10_17_2026-a9-1` broke it (0.28 against 0.08 in the worst run), and you
+  chose to go on without that shoot. Its cause is still open. On the other three, the network had 0.16 and star 0.60.
+* All the holdout shoots show one valley, and holdout scores come as totals only. So this is one new place, and the rule could not be checked shoot by shoot.
+* On stationary cameras star stays far better.
+
+**Why a retry could go differently** (written before the trial)
 
 * **Resolution.** The experiment worked at 256 rows, so one row is 0.39% of the height: nearly today's whole
   error. At 1024 rows it is 0.10%, for 14 ms.
@@ -80,8 +104,10 @@ Stationary cameras are largely solved. The room is in moving cameras, where the 
 * **Cheaper labels.** On stationary shoots, star's whole-sequence detector (0.34) is far better than its
   single-frame one (1.71). Its masks can teach the network, with a person checking one per shoot.
   Moving shoots still need painting.
+* **What happened:** the corpus grew to 19 shoots, 13 for development (4 moving) and 6 for holdout (3 moving). The pretrained encoder made
+  the difference, not the number of shoots.
 
-**How it joins star.** As one more voter in `CombinedHorizonDetector`, which already weighs several methods, so
+**How it joins star** (replaced by the integration plan)**.** As one more voter in `CombinedHorizonDetector`, which already weighs several methods, so
 a bad prediction can be outvoted. The experiment only averaged masks and never tried this.
 
 **Go or no-go** (the experiment's rule): clearly better than star on mean and p95 error, with no sample more than twice
@@ -126,15 +152,16 @@ costs about 23 ms on the Neural Engine.
 * StarCore gets one interface with two backends. If a model cannot load, star behaves as it does today.
 * Both exports must agree on a fixed set of frames. Blob decisions near a threshold already flip between platforms
   (BUG-004), and Core ML's 16-bit arithmetic adds another source.
-* The main cost is putting ONNX Runtime into the Windows and Linux installers. Spend it only after a "go".
+* The main cost was thought to be ONNX Runtime in the Windows and Linux installers. It is not needed: OpenCV, which star already ships, runs the
+  horizon network with identical lines once its network module is built in.
 
 ## Steps
 
 | step | what | where | done when |
 |---|---|---|---|
-| 0. Set up | arm64 Python with PyTorch and Core ML tools (**done**); restore the `branch` share and ssh to marmot; correct `CLAUDE.md`; make `train_unet.py` use the GPU | pronghorn | a training run uses the GPU |
-| 1. Horizon data | check the 17 shoots (**done**), make and review masks, add them to the corpus | pronghorn, owner reviews | 23 to 25 training shoots |
-| 2. Horizon network | train at 1536x1024 and score with `corpus-eval` | pronghorn | go or no-go |
+| 0. Set up | arm64 Python with PyTorch and Core ML tools (**done**); restore the `branch` share and ssh to marmot; correct `CLAUDE.md`; make `train_unet.py` use the GPU (**done**) | pronghorn | a training run uses the GPU |
+| 1. Horizon data | **done**: 19 shoots in the corpus, 13 of them for training | pronghorn, owner reviews | was 23 to 25 training shoots |
+| 2. Horizon network | **done**: trained at 1536x1024 and scored with `corpus-eval` | pronghorn | **go**, for moving cameras |
 | 3. Boosted trees | refit on 1.0 blobs, run the check, ship if it passes | marmot | models shipped, or a measured reason why not |
 | 4. Blob network | train and score against step 3 | pronghorn | go or no-go |
 | 5. Ship | StarCore interface, both exports, both clients | MASON | per network, only after its "go" |
@@ -180,16 +207,18 @@ Checked 2026-12-27: six frames of each shoot by eye, camera motion measured, mas
   suit "approximate". 06_27 uses the test fixture's mask instead, which follows the ridge.
 * The dev sample `p0-03_16_2024-a9-2` also shows a skyline like the holdout shoot's, so the leak described below may already exist.
 
-* **Six already have masks**, three of them moving, which is where star needs help.
+**As first found:**
+
+* **Six already had masks**, three of them moving, which is where star needs help.
 * **Seven stationary shoots need one mask each.** Star can draft them.
 * **Three moving shoots need painting**, about 10 to 12 frames each going by the corpus.
-* **Holdout leak.** 03_21_2026-a9-1, and possibly 04_18_2026-a7iv-1, seem to show the place in the holdout shoot
+* **Holdout leak** (settled: the shoots of that valley are all in the holdout now)**.** 03_21_2026-a9-1, and possibly 04_18_2026-a7iv-1, seem to show the place in the holdout shoot
   03_21_2026-fx3-2. Training on them would make the holdout score look better than it is. Keep them out of
   training or change the holdout. Without both, there are 23 training shoots.
 
 ## Risks
 
-* **The horizon network may still not win.** Star's detector improved by a third on moving cameras in a month. Steps 1 and 2 are the
-  cheap way to find out, and the new shoots improve the corpus either way.
+* **The horizon network may add less than its scores suggest.** They compare single frames, and star combines neighbouring frames afterwards. The
+  integration plan tests that first.
 * **Masks made by star teach star's mistakes.** Hence the check per shoot, and only hand-painted masks for scoring.
 * **Who made the `ML_DATA` masks is unknown.** They follow the skyline in the frames looked at, at reduced size only.
