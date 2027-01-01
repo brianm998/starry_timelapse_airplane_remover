@@ -102,7 +102,7 @@ public final class MaskSaver {
     }
 
     let result = try await runner.run(AppController.python, arguments: [script, "revise", "--json"],
-                                      environment: ["STAR_HORIZON_CORPUS": corpus, "STAR_HORIZON_NOTIFY": "0"],
+                                      environment: ["STAR_HORIZON_CORPUS": corpus],
                                       input: try JSONSerialization.data(withJSONObject: request, options: .sortedKeys))
 
     let answer = try? JSONDecoder().decode(Answer.self, from: Data(result.output.utf8))

@@ -1,13 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""review.py: the local review page and what Accept and Reject do. No network, Keychain or swift."""
+"""review.py: what Accept and Reject do and the JSON commands. No network, Keychain or swift."""
 
 import fcntl
-import http.client
-import http.server
 import io
 import json
 import os
-import re
 import subprocess
 import sys
 import threading
@@ -22,7 +19,6 @@ import review  # noqa: E402
 from test_drain import SID, TOKEN as DRAIN_TOKEN, Base  # noqa: E402
 
 PNG = b"\x89PNG\r\n\x1a\nnot really"
-TOKEN = "review-token"
 
 
 class ReviewBase(Base):
@@ -293,108 +289,25 @@ class PerFrame(ReviewBase):
         self.assertEqual(os.listdir(os.path.dirname(self.decision_file())), [])
 
 
-class Served(ReviewBase):
-    def setUp(self):
-        super().setUp()
-        self.downloaded()
-        self.github.issue(SID)
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), None)
-        port = self.server.server_address[1]
-        self.server.RequestHandlerClass = review.make_handler(
-            self.reviewer, "brianm998/star-horizon-test-data", TOKEN, {f"127.0.0.1:{port}"})
-        self.port = port
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        self.addCleanup(self.server.server_close)
-        self.addCleanup(self.server.shutdown)
+class Findings(ReviewBase):
+    def test_the_findings_are_read_with_a_near_duplicate(self):
+        folder = os.path.join(self.downloaded(), "review")
+        with open(os.path.join(folder, "findings.json"), "w") as f:
+            json.dump({"findings": ["soft nearDuplicate: x", 7], "duplicate_of": {"p0-a": 2, "p0-b": "x"}}, f)
+        self.assertEqual(review.read_findings(folder),
+                         {"lines": ["soft nearDuplicate: x"], "duplicate_of": {"p0-a": 2}, "first_fit": []})
 
-    def call(self, method, path, body=None, headers=None, host=None):
-        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
-        c.putrequest(method, path, skip_host=True)
-        c.putheader("Host", host or f"127.0.0.1:{self.port}")
-        for key, value in (headers or {}).items():
-            c.putheader(key, value)
-        data = json.dumps(body).encode() if body is not None else None
-        c.putheader("Content-Length", str(len(data or b"")))
-        c.endheaders(data)
-        r = c.getresponse()
-        out = r.status, r.read()
-        c.close()
-        return out
-
-    def test_the_page_lists_the_submission_and_escapes_what_a_submitter_wrote(self):
-        status, body = self.call("GET", "/")
-        text = body.decode()
-        self.assertEqual(status, 200)
-        self.assertIn(f"/img/{SID}/f0.png", text)
-        self.assertNotIn("<b>hi</b>", text)
-        self.assertIn("&lt;b&gt;hi&lt;/b&gt;", text)
-        self.assertIn(TOKEN, text)
-
-    def test_the_card_lists_the_findings_escaped_with_a_near_duplicate_marked(self):
-        with open(os.path.join(self.root, "incoming", SID, "review", "findings.json"), "w") as f:
-            json.dump({"findings": ["soft nearDuplicate: 2 frame(s) look like corpus sample p0-a",
-                                    "soft darkSky: <i>x</i>"],
-                       "duplicate_of": {"p0-a": 2}}, f)
-        item = self.reviewer.pending()[0]
-        self.assertEqual(item["findings"]["duplicate_of"], {"p0-a": 2})
-        text = self.call("GET", "/")[1].decode()
-        self.assertIn('<li class="bad">soft nearDuplicate: 2 frame(s) look like corpus sample p0-a</li>', text)
-        self.assertIn("<li>soft darkSky: &lt;i&gt;x&lt;/i&gt;</li>", text)
-        self.assertNotIn("<i>x</i>", text)
-        self.assertIn("same footage as corpus sample p0-a (2 frame(s))", text)
-
-    def test_the_card_shows_the_first_fit_escaped_and_marks_a_bad_one(self):
-        fits = [
-            {"frame": "f0.png", "star_version": "1.0.0", "method": "combined-band",
-             "mean_error_pct": 2.44, "p95_error_pct": 11.2, "columns_off_pct": 28.0},
-            {"frame": "f1.png", "star_version": "<b>9</b>", "method": "automatic",
-             "mean_error_pct": 0.5, "p95_error_pct": 2.0, "columns_off_pct": 1.0},
-            {"frame": "f2.png", "star_version": "1.0.0", "method": "automatic",
-             "sky_miss_pct": 1.0, "ground_leak_pct": 2.5},
-        ]
-        with open(os.path.join(self.root, "incoming", SID, "review", "findings.json"), "w") as f:
-            json.dump({"findings": [], "duplicate_of": {}, "first_fit": fits}, f)
-        text = self.call("GET", "/")[1].decode()
-        self.assertIn('<div class="row bad">first fit (star 1.0.0, combined-band): mean 2.4%, p95 11.2%, '
-                      '28% of columns off</div>', text)
-        self.assertIn('<div class="row">first fit (star &lt;b&gt;9&lt;/b&gt;, automatic): mean 0.5%, p95 2.0%, '
-                      '1% of columns off</div>', text)
-        self.assertNotIn("<b>9</b>", text)
-        self.assertIn('<div class="row bad">first fit (star 1.0.0, automatic): sky miss 1.0%, ground leak 2.5%</div>',
-                      text)
-
-    def test_pictures_are_served_and_nothing_outside_review_is(self):
-        self.assertEqual(self.call("GET", f"/img/{SID}/f0.png"), (200, PNG))
-        self.assertEqual(self.call("GET", f"/img/{SID}/..%2Fsubmission.json")[0], 404)
-        self.assertEqual(self.call("GET", f"/img/{SID}/submission.json")[0], 404)
-
-    def test_another_host_name_is_refused(self):
-        self.assertEqual(self.call("GET", "/", host="evil.example:80")[0], 403)
-        self.assertEqual(self.call("POST", "/api/decide", {"id": SID}, {"X-Review-Token": TOKEN},
-                                   host="evil.example:80")[0], 403)
-
-    def test_frames_are_passed_through_by_the_post_handler(self):
-        status, body = self.call("POST", "/api/decide", {"id": SID, "decision": "accept", "precision": "exact",
-                                                         "frames": [{"applies_to": "nope"}]},
-                                 {"X-Review-Token": TOKEN})
-        self.assertEqual(status, 400)
-        self.assertIn("per-frame", json.loads(body)["error"])
-        self.assertEqual(self.passes, 0)
-
-    def test_a_decision_needs_the_token(self):
-        self.assertEqual(self.call("POST", "/api/decide", {"id": SID, "decision": "reject"})[0], 403)
-        status, _ = self.call("POST", "/api/decide", {"id": SID, "decision": "reject"}, {"X-Review-Token": "x"})
-        self.assertEqual(status, 403)
-        self.assertEqual(self.passes, 0)
-
-    def test_a_decision_over_http_runs_the_pass(self):
-        status, body = self.call("POST", "/api/decide", {"id": SID, "decision": "accept", "precision": "exact",
-                                                         "tags": ["snow"]}, {"X-Review-Token": TOKEN})
-        self.assertEqual(status, 200, body)
-        self.assertTrue(json.loads(body)["ok"])
-        status, body = self.call("POST", "/api/decide", {"id": SID, "decision": "accept"}, {"X-Review-Token": TOKEN})
-        self.assertEqual(status, 400)
-        self.assertIn("error", json.loads(body))
+    def test_a_first_fit_record_is_worded_and_a_bad_one_marked(self):
+        head = {"star_version": "1.0.0", "method": "automatic"}
+        for figures, expected in (
+                ({"mean_error_pct": 2.44, "p95_error_pct": 11.2, "columns_off_pct": 28.0},
+                 ("mean 2.4%, p95 11.2%, 28% of columns off", True)),
+                ({"mean_error_pct": 0.5, "p95_error_pct": 2.0, "columns_off_pct": 1.0},
+                 ("mean 0.5%, p95 2.0%, 1% of columns off", False)),
+                ({"sky_miss_pct": 1.0, "ground_leak_pct": 2.5}, ("sky miss 1.0%, ground leak 2.5%", True))):
+            text, bad = review.first_fit_line({**head, **figures})
+            self.assertEqual((text, bad), ("first fit (star 1.0.0, automatic): " + expected[0], expected[1]))
+        self.assertIsNone(review.first_fit_line(head))
 
 
 DRAFT = "p0-03_21_2026-m1x-1"
@@ -915,39 +828,13 @@ class Catalogue(CommandsBase):
         self.assertFalse(os.path.exists(record))
 
 
-class Launcher(unittest.TestCase):
-    def test_it_only_opens_the_browser_when_a_page_is_already_up(self):
-        opened, spawned = [], []
-        code = review.open_review(8765, running=lambda port: True, spawn=lambda: spawned.append(1),
-                                  opener=opened.append)
-        self.assertEqual((code, opened, spawned), (0, ["http://127.0.0.1:8765/"], []))
-
-    def test_it_starts_the_page_then_opens_the_browser(self):
-        state = {"up": False}
-        opened, spawned = [], []
-
-        def spawn():
-            spawned.append(1)
-            state["up"] = True
-
-        code = review.open_review(8765, running=lambda port: state["up"], spawn=spawn, opener=opened.append,
-                                  sleep=lambda s: None)
-        self.assertEqual((code, spawned, opened), (0, [1], ["http://127.0.0.1:8765/"]))
-
-    def test_a_page_that_never_comes_up_is_an_error(self):
-        opened = []
-        code = review.open_review(8765, running=lambda port: False, spawn=lambda: None, opener=opened.append,
-                                  wait=0.0, sleep=lambda s: None)
-        self.assertEqual((code, opened), (1, []))
-
-    def test_is_running_wants_our_answer(self):
-        self.assertTrue(review.is_running(1, fetch=lambda url: review.HEALTH + "\n"))
-        self.assertFalse(review.is_running(1, fetch=lambda url: "something else"))
-
-        def refused(url):
-            raise OSError("refused")
-
-        self.assertFalse(review.is_running(1, fetch=refused))
+class Usage(unittest.TestCase):
+    def test_run_without_a_command_it_prints_its_usage(self):
+        err = io.StringIO()
+        with mock.patch("sys.stderr", err), self.assertRaises(SystemExit) as stopped:
+            review.command_line([], env={})
+        self.assertEqual(stopped.exception.code, 2)
+        self.assertIn("usage: review.py", err.getvalue())
 
 
 if __name__ == "__main__":
