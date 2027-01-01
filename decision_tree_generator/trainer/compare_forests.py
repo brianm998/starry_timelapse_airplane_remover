@@ -110,6 +110,14 @@ def compare(df, old, new):
     return "\n".join(lines) + "\n", beats
 
 
+def false_positives(df, old, new):
+    """One line per sequence: how many kept blobs each arm removes."""
+    keep = df["label"].to_numpy() == 0
+    seq = df["sequence"].to_numpy()
+    return "".join(f"False positives for {s}: forests {int((old & keep & (seq == s)).sum())}, "
+                   f"refit {int((new & keep & (seq == s)).sum())}\n" for s in sorted(set(seq)))
+
+
 def leave_one_out_thresholds(label, seq, prob):
     """{sequence: decision threshold chosen from every other sequence's rows}."""
     from train import choose_thresholds  # lightgbm, only needed here
@@ -157,8 +165,9 @@ def main(argv=None) -> int:
         chosen = leave_one_out_thresholds(df["label"].to_numpy(), seq, prob)
         decision = np.array([chosen[s] for s in seq])
         note = "".join(f"Decision threshold for {s}, from the other sequences: {t:.6f}\n" for s, t in chosen.items())
-    md, beats = compare(df, old, refit_removals(a.model_dir, decision))
-    md += note
+    new = refit_removals(a.model_dir, decision)
+    md, beats = compare(df, old, new)
+    md += note + false_positives(df, old, new)
     md += f"Rows with no forest decision (the pre-filter's trash, counted as not removed): {undecided}\n"
     Path(a.out).write_text(md)
     print(md)

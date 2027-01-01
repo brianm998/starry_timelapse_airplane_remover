@@ -230,7 +230,7 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
         } catch {
             Log.w("unable to persist corrected \(type.rawValue) homographies: \(error)")
         }
-        if type == .earth { await earthHomographyChain.invalidate() }
+        await invalidateHomographyChain(type)
         for (frame, results) in corrections {
             await frame.notifyObserver(of: results, type: type)
         }

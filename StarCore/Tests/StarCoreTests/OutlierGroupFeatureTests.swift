@@ -99,7 +99,7 @@ final class OutlierGroupFeatureTests: XCTestCase {
     /// Stored outlier value files are written in feature order, so the count and the order are
     /// part of the on-disk format.  Adding a feature has to be a deliberate edit here too.
     func testTheFeatureSetIsWhatTheStoredFilesExpect() {
-        XCTAssertEqual(OutlierGroupFeature.allCases.count, 50,
+        XCTAssertEqual(OutlierGroupFeature.allCases.count, 52,
                        "the number of features changed — every stored outlier value file needs "
                        + "regenerating, and this count needs updating with that in mind")
     }

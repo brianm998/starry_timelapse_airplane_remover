@@ -501,7 +501,24 @@ public actor OutlierGroup: CustomStringConvertible,
 
     fileprivate var featureValueCache: [OutlierGroupFeature: Double] = [:]
 
-    public func clearFeatureValueCache() { featureValueCache = [:] }
+    public func clearFeatureValueCache() {
+        featureValueCache = [:]
+        skyPersistence = nil
+    }
+
+    /// Set by `FrameAirplaneRemover.computeSkyPersistence`, which does a frame's groups together.
+    public private(set) var skyPersistence: SkyPersistence?
+
+    public func set(skyPersistence: SkyPersistence) {
+        self.skyPersistence = skyPersistence
+    }
+
+    /// The stored values, worked out for this group alone if nothing has yet.
+    func resolvedSkyPersistence() async -> SkyPersistence {
+        if let skyPersistence { return skyPersistence }
+        await frame?.computeSkyPersistence(for: [self])
+        return skyPersistence ?? .unknown
+    }
 
     nonisolated public func decisionTreeValue(for type: OutlierGroupFeature) -> Double {
 //        if let value = featureValueCache[type] { return value }
@@ -527,6 +544,8 @@ public actor OutlierGroup: CustomStringConvertible,
              .neighborLineThetaScoreScaled, .neighborLineRhoScoreScaled, .neighborLineSizeScoreScaled,
              .neighborLineBrightnessScoreScaled, .neighborLineDistanceScoreScaled:
             keep = await neighbourGroupsAreLoaded()
+        case .skyPersistence, .skyPersistenceFraction:
+            keep = skyPersistence != nil || frame != nil
         default:
             break
         }

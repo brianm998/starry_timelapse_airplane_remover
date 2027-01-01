@@ -98,6 +98,11 @@ public enum OutlierGroupFeature: String,
     case neighborLineSizeScoreScaled
     case neighborLineBrightnessScoreScaled
     case neighborLineDistanceScoreScaled
+
+    // whether the blob's light shows at the same spot of sky in frames farther away than the
+    // neighbours (`SkyPersistence`), which a star uncovered by cloud does and a trail does not
+    case skyPersistence
+    case skyPersistenceFraction
     
     /*
 
@@ -286,6 +291,10 @@ public enum OutlierGroupFeature: String,
             return 48
         case .neighborLineDistanceScoreScaled:
             return 49
+        case .skyPersistence:
+            return 50
+        case .skyPersistenceFraction:
+            return 51
         }
     }
 
@@ -394,6 +403,10 @@ public enum OutlierGroupFeature: String,
         case .neighborLineBrightnessScoreScaled:
             return true
         case .neighborLineDistanceScoreScaled:
+            return true
+        case .skyPersistence:
+            return true
+        case .skyPersistenceFraction:
             return true
         }
     }
@@ -516,6 +529,11 @@ public enum OutlierGroupFeature: String,
             return await group.scaledNeighboringBrightnessScore
         case .neighborLineDistanceScoreScaled:
             return await group.scaledNeighboringDistanceScore
+
+        case .skyPersistence:   // depends upon other frames' originals and star homographies
+            return await group.resolvedSkyPersistence().persistence
+        case .skyPersistenceFraction:
+            return await group.resolvedSkyPersistence().fraction
         default:
             return decisionTreeValueSync(of: group)
         }
@@ -638,6 +656,10 @@ public enum OutlierGroupFeature: String,
         case .neighborLineBrightnessScoreScaled:
             fatalError("call decisionTreeValue for this type")
         case .neighborLineDistanceScoreScaled:
+            fatalError("call decisionTreeValue for this type")
+        case .skyPersistence:
+            fatalError("call decisionTreeValue for this type")
+        case .skyPersistenceFraction:
             fatalError("call decisionTreeValue for this type")
         }
     }

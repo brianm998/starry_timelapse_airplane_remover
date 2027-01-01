@@ -79,9 +79,13 @@ def read_table(path: Path) -> Table:
         df = pl.read_csv(path, schema_overrides=schema)
     except Exception as e:  # polars raises several types
         raise TrainError(f"cannot read {path}: {e}") from e
-    newer = FEATURES[starmodel.OLD_WIDTH :]
-    if not any(c in df.columns for c in newer):  # a table written before the newer features
-        df = df.with_columns(pl.lit(0.0).alias(c) for c in newer)
+    # a table written before a group of newer features lacks all of its columns
+    for group, value in (
+        (FEATURES[starmodel.OLD_WIDTH : starmodel.SCALED_WIDTH], 0.0),
+        (FEATURES[starmodel.SCALED_WIDTH :], -1.0),  # sky persistence not known
+    ):
+        if not any(c in df.columns for c in group):
+            df = df.with_columns(pl.lit(value).alias(c) for c in group)
     missing = [c for c in ["sequence", "label", *FEATURES] if c not in df.columns]
     if missing:
         raise TrainError(f"{path} lacks columns: {', '.join(missing)}")
@@ -96,7 +100,7 @@ def _parse_rows(lines: list[bytes]) -> np.ndarray:
     if not lines:
         return np.empty((0, len(FEATURES)))
     width = lines[0].count(b",") + 1
-    names = FEATURES[: starmodel.OLD_WIDTH] if width == starmodel.OLD_WIDTH else FEATURES
+    names = FEATURES[:width] if width in (starmodel.OLD_WIDTH, starmodel.SCALED_WIDTH) else FEATURES
     df = pl.read_csv(
         io.BytesIO(b"".join(lines)),
         has_header=False,
@@ -125,7 +129,7 @@ def read_legacy(
     directory: Path, negative_every: int = 1, batch_lines: int = 500_000
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Read positive_data.csv and negative_data.csv: no header, one value per feature in declaration order
-    (or starmodel.OLD_WIDTH of them).
+    (or starmodel.OLD_WIDTH or starmodel.SCALED_WIDTH of them).
 
     Whatever names file sits beside them is never read. Returns x, label, weight; every Nth keep
     row is kept with weight N.

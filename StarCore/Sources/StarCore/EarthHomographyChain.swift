@@ -42,7 +42,13 @@ You should have received a copy of the GNU General Public License along with sta
 ///
 /// Reads are memoised for the life of the sequence because a horizon refinement asks this
 /// question once per frame of a span, and every one of those chains walks the same records.
+///
+/// The same composition works on the sky: `starHomographyChain` follows the stars' records, which is
+/// how `SkyPersistence` finds where a spot of sky is a dozen frames away.
 public actor EarthHomographyChain {
+
+    /// Which stored homographies this chain composes.
+    private let type: HomographyDatabase.HomographyType
 
     /// Identity of the sequence the memoised records came from.  A run opens one sequence, so
     /// this is a single slot rather than a dictionary; opening another replaces it.
@@ -59,7 +65,9 @@ public actor EarthHomographyChain {
     private var reads = 0
     private var hits = 0
 
-    public init() {}
+    public init(type: HomographyDatabase.HomographyType = .earth) {
+        self.type = type
+    }
 
     /// Row-major 3x3 mapping `source` frame coordinates into `destination` frame coordinates,
     /// or nil when the stored homographies do not connect the two.
@@ -92,7 +100,7 @@ public actor EarthHomographyChain {
                 break
             }
             guard advanced else {
-                Log.d("EarthHomographyChain: no link out of frame \(current) toward "
+                Log.d("EarthHomographyChain(\(type.rawValue)): no link out of frame \(current) toward "
                         + "\(destination) — chain from \(source) abandoned")
                 return nil
             }
@@ -139,6 +147,9 @@ public actor EarthHomographyChain {
         guard let results = await record(b, database: database) else { return nil }
         for warpInfo in results.neighborHomography where warpInfo.frameIndex == a {
             guard let homography = warpInfo.homography, homography.count == 9 else { return nil }
+            // the sky is warped by whatever matrix its set holds, whatever its state
+            // (`HomographyResultsCodable.mappedHomography`), and this has to agree with the merge
+            if type == .star { return homography }
             switch warpInfo.alignmentState {
             case .homographySuccess, .usedExistingHomography: return homography
             default: return nil
@@ -156,7 +167,7 @@ public actor EarthHomographyChain {
             return cached
         }
         reads += 1
-        let results = try? await database.read(frameIndex: frameIndex, type: .earth)
+        let results = try? await database.read(frameIndex: frameIndex, type: type)
         records[frameIndex] = results
         if let results {
             let reach = results.neighborHomography
@@ -187,6 +198,17 @@ public actor EarthHomographyChain {
 /// `horizonReferenceMaskCache`: the records it memoises describe the sequence, not any one
 /// frame's processor.
 public let earthHomographyChain = EarthHomographyChain()
+
+/// The same for the sky.  Whoever writes or deletes a star set invalidates it.
+public let starHomographyChain = EarthHomographyChain(type: .star)
+
+/// Forgets what the chain over `type` has memoised, after that type's stored sets changed.
+func invalidateHomographyChain(_ type: HomographyDatabase.HomographyType) async {
+    switch type {
+    case .earth: await earthHomographyChain.invalidate()
+    case .star:  await starHomographyChain.invalidate()
+    }
+}
 
 /// Moving a per-column horizon line between two frames' coordinate systems.
 public enum HorizonCurve {

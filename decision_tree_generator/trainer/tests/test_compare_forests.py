@@ -63,6 +63,8 @@ def test_prepare_and_compare(tmp_path):
     md, beats = compare_forests.compare(df, old, new)
     assert beats and "| pooled | 3 | 2 | 0.0000 | 0.0000 | 1.0000 | 0.5000 |" in md
     assert not compare_forests.compare(df, new, new)[1]
+    seq = df["sequence"].to_list()[0]
+    assert f"False positives for {seq}: forests 1, refit 0\n" in compare_forests.false_positives(df, old, new)
 
 
 def test_floor_scales_with_the_frame():

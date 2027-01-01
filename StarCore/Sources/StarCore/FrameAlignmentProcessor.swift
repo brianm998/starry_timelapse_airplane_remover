@@ -308,7 +308,7 @@ final public actor FrameAlignmentProcessor {
     {
         await adopt(results, type: type)
         _ = await persist(results, type: type)
-        if type == .earth { await earthHomographyChain.invalidate() }
+        await invalidateHomographyChain(type)
         await notifyObserver(of: results, type: type)
     }
 
@@ -669,6 +669,7 @@ final public actor FrameAlignmentProcessor {
                     return total
                 }
                 _ = await persist(ret, type: .star)
+                await invalidateHomographyChain(.star)
                 await notifyObserver(of: ret, type: .star)
             case .earthAligned:
                 self.neighborEarthHomography = ret
@@ -1390,6 +1391,7 @@ final public actor FrameAlignmentProcessor {
         } catch {
             Log.e("frame \(frameIndex): could not delete star homography: \(error)")
         }
+        await invalidateHomographyChain(.star)
         deleteHomographyJSONFile(neighborStarHomographyFilename)
     }
 
@@ -1458,7 +1460,8 @@ final public actor FrameAlignmentProcessor {
         } catch {
             Log.e("frame \(frameIndex): could not delete homographies: \(error)")
         }
-        await earthHomographyChain.invalidate()
+        await invalidateHomographyChain(.earth)
+        await invalidateHomographyChain(.star)
         // Also clean up any legacy JSON files from pre-DB runs
         if let dirname = imageAccessor.dirForImage(ofType: .starAligned, atSize: .original) {
             try? removeFiles(withSuffix: ".json", in: "\(dirname)/\(frameIndex)")
