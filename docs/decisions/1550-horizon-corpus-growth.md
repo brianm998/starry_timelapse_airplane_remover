@@ -7,6 +7,8 @@ What the review path does, and what a growing corpus asks of the gate (the open 
 - **Notification.** A drain pass that downloads submissions runs `terminal-notifier`; a click runs
   `review.py --open`, which starts the page if needed and opens the browser. One notification per pass, saying
   only how many (nothing a submitter wrote). It is a nicety: a failure is logged and the pass goes on.
+  Replaced (docs/stages/s4902.md): the drain's notification and the page are gone; the Horizon Review app
+  (`horizon_review/README.md`) announces new submissions and is where they are reviewed.
 - **Accept does not touch the main checkout.** `ingest accept` writes into a scratch copy of origin/develop's
   manifest; the entry is kept in `<corpus>/reports/landing/<id>.entry.json`; one queued MASON task lands manifest
   and baseline together. Why a task and not a push from review.py: the baseline has to be remade from the exact

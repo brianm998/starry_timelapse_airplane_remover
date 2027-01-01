@@ -517,6 +517,8 @@ def run(args: argparse.Namespace) -> None:
     )
     md = report_markdown(report)
     print(md)
+    # held-out probability per table row, in table order (compare_forests.py reads it)
+    np.savez(args.out_dir / "oof.npz", **probs)
     (args.out_dir / "report.md").write_text(md)
     (args.out_dir / "report.json").write_text(json.dumps(report, indent=2) + "\n")
 

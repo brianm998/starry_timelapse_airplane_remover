@@ -25,12 +25,6 @@ final class LogLineTests: XCTestCase {
         let description: String
     }
 
-    /// `Log.add` installs the handler in an unstructured `Task`.
-    private func install(_ handler: LogHandler, for output: Log.Output) async {
-        Log.add(handler: handler, for: output)
-        await waitUntil { await gremlin.getHandlers()[output] != nil }
-    }
-
     private func waitUntil(_ condition: () async -> Bool) async {
         for _ in 0..<3000 {
             if await condition() { return }
@@ -39,9 +33,27 @@ final class LogLineTests: XCTestCase {
         XCTFail("timed out")
     }
 
+    /// No wait between `add` and the line. Repeated, because an add that raced the line would
+    /// only sometimes lose.
+    func testALineLoggedRightAfterAddReachesTheHandler() async {
+        var handlers: [Recording] = []
+        for i in 0..<200 {
+            let handler = Recording()
+            handlers.append(handler)
+            Log.add(handler: handler, for: .alert)
+            Log.e("line \(i)")
+            Log.removeHandler(for: .alert)
+        }
+
+        await waitUntil { handlers.allSatisfy { !$0.messages.isEmpty } }
+        for (i, handler) in handlers.enumerated() {
+            XCTAssertEqual(handler.messages, ["line \(i)"])
+        }
+    }
+
     func testAnErrorPassedToLogIsInTheLine() async {
         let handler = Recording()
-        await install(handler, for: .alert)
+        Log.add(handler: handler, for: .alert)
         defer { Log.removeHandler(for: .alert) }
 
         let short: Error? = Broken(description: "lost-by-e")
@@ -58,7 +70,7 @@ final class LogLineTests: XCTestCase {
           .appendingPathComponent("LogLineTests-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let handler = try FileLogHandler(at: .error, in: directory)
-        await install(handler, for: .file)
+        Log.add(handler: handler, for: .file)
         defer { Log.removeHandler(for: .file) }
 
         let before = Date()

@@ -48,6 +48,8 @@ public struct DecisionEntry: Identifiable, Equatable, Sendable {
   public let decision: Decision
   public let precision: String?
   public let tags: [String]
+  /// Every mask's values, when they are sent per frame; `precision` and `tags` then only sum them up.
+  public var frames: [FrameDecision]?
   public internal(set) var state = State.waiting
 
   public var stateLabel: String {
@@ -105,15 +107,17 @@ public final class DecisionQueue {
   /// Queues a decision on a submission that can be decided and has none queued. `seen` is the digest of what the
   /// owner was looking at; without one it is read now.
   public func add(_ decision: Decision, _ submission: Submission, precision: String?, tags: [String],
-                  seen: Task<String, any Error>? = nil)
+                  frames: [FrameDecision]? = nil, seen: Task<String, any Error>? = nil)
   {
     guard submission.canDecide, entry(submission.id) == nil else { return }
-    if decision == .approve, !DecisionForm.precisions.contains(precision ?? "") { return }
+    let precisions = frames.map { $0.map(\.precision) } ?? [precision ?? ""]
+    if decision == .approve, precisions.isEmpty || !precisions.allSatisfy(DecisionForm.precisions.contains) { return }
     digests[submission.id] = seen ?? SubmissionDigest.read(folder: submission.folder)
     entries.append(DecisionEntry(id: submission.id, title: SubmissionRow.title(submission),
                                  folder: submission.folder, corpus: settings.corpusFolder, decision: decision,
                                  precision: decision == .approve ? precision : nil,
-                                 tags: decision == .approve ? tags : []))
+                                 tags: decision == .approve ? tags : [],
+                                 frames: decision == .approve ? frames : nil))
     save()
     runNext()
   }
@@ -181,7 +185,7 @@ public final class DecisionQueue {
       result = try await runner.run(AppController.python,
                                     arguments: [settings.checkoutFolder + "/" + AppSettings.reviewScript,
                                                 "decide", "--json"],
-                                    environment: ["STAR_HORIZON_CORPUS": entry.corpus, "STAR_HORIZON_NOTIFY": "0"],
+                                    environment: ["STAR_HORIZON_CORPUS": entry.corpus],
                                     input: try Self.request(for: entry))
     } catch {
       fail(entry.id, "Could not run the decide command: \(error.localizedDescription)")
@@ -205,7 +209,9 @@ public final class DecisionQueue {
 
   static func request(for entry: DecisionEntry) throws -> Data {
     var request: [String: Any] = ["id": entry.id, "decision": entry.decision.rawValue]
-    if let precision = entry.precision {
+    if let frames = entry.frames {
+      request["frames"] = frames.map { ["applies_to": $0.appliesTo, "precision": $0.precision, "tags": $0.tags] }
+    } else if let precision = entry.precision {
       request["precision"] = precision
       request["tags"] = entry.tags
     }
@@ -239,12 +245,13 @@ public final class DecisionQueue {
     var decision: Decision
     var precision: String?
     var tags: [String]
+    var frames: [FrameDecision]?
     var message: String?
     var output: String?
 
     init(_ entry: DecisionEntry) {
       (id, title, folder, corpus) = (entry.id, entry.title, entry.folder, entry.corpus)
-      (decision, precision, tags) = (entry.decision, entry.precision, entry.tags)
+      (decision, precision, tags, frames) = (entry.decision, entry.precision, entry.tags, entry.frames)
       if case let .failed(message, output) = entry.state {
         (self.message, self.output) = (message, output)
       }
@@ -252,7 +259,7 @@ public final class DecisionQueue {
 
     var entry: DecisionEntry {
       DecisionEntry(id: id, title: title, folder: folder, corpus: corpus, decision: decision, precision: precision,
-                    tags: tags, state: .failed(message: message ?? DecisionQueue.notFinished, output: output ?? ""))
+                    tags: tags, frames: frames, state: .failed(message: message ?? DecisionQueue.notFinished, output: output ?? ""))
     }
   }
 }

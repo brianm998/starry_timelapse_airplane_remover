@@ -38,6 +38,8 @@ the other "for later"; if a platform genuinely cannot do something, say so in th
 
 `horizon_review/` is macOS only and has no Kotlin twin: it is the owner's review tool, not part of star (owner decision 2026-12-28).
 
+- **Horizon Review tasks run side by side**: put a new view, model or section in a file of its own under `horizon_review/Sources/HorizonReviewKit/`. In `Views.swift`, `AppController.swift` and `HorizonReviewScene.swift` add only the line that calls it, next to the part it belongs to and never at the end of a list; the same goes for `README.md`.
+
 ## No pull requests for internal work
 
 We don't use PRs for our own changes. PRs are only for work coming in from other people. Normal work is
@@ -134,6 +136,7 @@ tests or GPU-vs-CPU comparisons here; leave those to CI or another machine.
 - Before `submit_change` on a horizon-detection change (CombinedHorizonDetector, TemporalHorizonDetector, HorizonSpikeGuard), run `run_check` on `test-StarCore` with tests `["Horizon"]`, then `test-horizon-corpus`, and fix every red: four tasks (#1595, #1596, #1617, #1629) came back from the test step on exactly these.
 - **A suite killed with "stalled: no output or CPU for N min"** at different points of a build or test launch, with no compiler or test error, is this Mac (heat-shed hold, a `/Volumes/sp` disk stall, a SIGSTOPped process), not your change: recommend a retry from `test` with no code change and file no new ticket (MASON #1961 owns it).
 - **A suite red with no failing test and no compiler `error:` line** (it hit the runner's time limit while still compiling, or every test passed but the results file is missing) is the runner, not the code: change nothing, say so in the submission, and run the test step again. Only a named failing test or a compiler `error:` line is yours to fix.
+- **A suite with "no result (infrastructure): stopped at the memory limit"** is not a test failure: change no code for it; merge `origin/develop` if it holds a fix for the limit, resubmit, and name the suite and the process in the submission.
 - **A suite red caused by where it ran, not by your diff** (a node missing an environment resource such as the `/mammoth` corpus, a pasteboard server or a signing identity; or a test that is also red on develop on Apple silicon, e.g. the AKAZE GPU pyramid test, MASON #2046): do not change code for it. In your note, name the suite, the node and the missing thing (or "red on develop"), and ask for a retry from `test` on a node or GitHub runner that has it, or for a quarantine of the base-red test. Do not recommend running it on the coordinator Mac.
 
 ## Adding or removing a `Config` property

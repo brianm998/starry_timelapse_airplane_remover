@@ -2,7 +2,8 @@ import Foundation
 import StarCppBridge
 import logging
 
-/// Decodes each original once per merge op, however many merges inside the op ask for it.
+/// Decodes each merge source once per merge op, however many merges inside the op ask for it.
+/// A source is an original frame, or a neighbour's horizon mask on a moving camera.
 ///
 /// `createAutoProcessedImage` runs a star-aligned build and then an earth-aligned build,
 /// and each hands the same 9 neighbour *filenames* to the C++ merge, which decodes them
@@ -16,6 +17,11 @@ import logging
 ///
 /// No extra memory is reserved for it: the pinning op's `MemoryMonitor` reservation
 /// already covers the neighbours it would have decoded anyway.
+///
+/// Originals never change during a run, but horizon masks can: a repainted reference deletes
+/// and re-detects them while another op may hold a pin. So a pinned entry remembers the
+/// file's modification date and size from before its decode, and is decoded again when
+/// either differs. Unpinned loads never stat.
 public final class DecodedFrameStore: @unchecked Sendable {
 
     public static let shared = DecodedFrameStore()
@@ -23,9 +29,23 @@ public final class DecodedFrameStore: @unchecked Sendable {
     private final class Entry {
         var pins: Int
         var mat: MatWrapper?
+        /// The file as it was before `mat` was decoded from it.
+        var stamp: FileStamp?
         /// A decode in flight, so two merges asking at once wait for one read.
         var loading = false
         init(pins: Int) { self.pins = pins }
+    }
+
+    /// What tells a rewritten file from the one that was decoded. Nil for a missing file.
+    private struct FileStamp: Equatable {
+        let modified: Date?
+        let size: Int
+
+        init?(path: String) {
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: path) else { return nil }
+            modified = attributes[.modificationDate] as? Date
+            size = (attributes[.size] as? NSNumber)?.intValue ?? 0
+        }
     }
 
     private let condition = NSCondition()
@@ -114,6 +134,7 @@ public final class DecodedFrameStore: @unchecked Sendable {
 
     /// The loader behind `image_cache_load`. Synchronous, on the calling native thread.
     public func load(_ filename: String) -> MatWrapper? {
+        OriginalReadAhead.demanded(filename)
         // A frame that will not come is a failed load: the file is not there, or not to be trusted.
         guard waitForFrameIfExtracting(filename) else { return nil }
         condition.lock()
@@ -124,8 +145,12 @@ public final class DecodedFrameStore: @unchecked Sendable {
             countDecode()
             return decoder(filename)
         }
+        condition.unlock()
+        let stamp = FileStamp(path: filename)
+
+        condition.lock()
         while entry.loading { condition.wait() }
-        if let mat = entry.mat {
+        if let mat = entry.mat, entry.stamp == stamp {
             cacheHitCount += 1
             condition.unlock()
             return mat
@@ -138,8 +163,13 @@ public final class DecodedFrameStore: @unchecked Sendable {
 
         condition.lock()
         entry.loading = false
-        // A failed decode is not cached: the next asker retries.
-        if let mat, !mat.isEmpty { entry.mat = mat }
+        // A failed decode is not cached: the next asker retries. Nor is an old decode kept.
+        if let mat, !mat.isEmpty {
+            entry.mat = mat
+            entry.stamp = stamp
+        } else {
+            entry.mat = nil
+        }
         condition.broadcast()
         condition.unlock()
         return mat
@@ -204,6 +234,13 @@ public final class DecodedFrameStore: @unchecked Sendable {
         let index = number - 1
         guard index >= 0, index < count, source.path(forFrame: index) == filename else { return nil }
         return index
+    }
+
+    /// Whether a pin holds `path`, for tests.
+    func isPinned(_ path: String) -> Bool {
+        condition.lock()
+        defer { condition.unlock() }
+        return entries[path] != nil
     }
 
     /// Paths currently held, for tests.

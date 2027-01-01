@@ -495,6 +495,10 @@ final public actor FrameHorizonProcessor {
             let mergeMask = mask.image
             let mergeNeighbors = neighboringHorizons
             let mergeConfig = config
+            // Held for the merge only, and taken before queueing for a CPU slot, so that
+            // the ops of nearby frames overlap and share one decode of each mask.
+            let decodePin = DecodedFrameStore.shared.pin(neighboringHorizons)
+            defer { decodePin.release() }
             mergedHorizonImage = try await NativeWork.run {
                 // no neighbouring mask to merge with leaves this frame's own
                 try mergeMask.medianMerge(

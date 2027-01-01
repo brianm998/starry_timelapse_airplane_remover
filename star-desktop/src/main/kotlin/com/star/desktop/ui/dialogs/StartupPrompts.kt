@@ -62,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -82,11 +83,13 @@ import com.star.desktop.i18n.localized
 fun StartupPrompts(app: AppViewModel, step: StartupStep) {
     // Held here, outside the card, so the Speed vs. Sharpness modal is a scrim over the whole window rather than a child laid out inside the card.
     var showSpeedModal by remember { mutableStateOf(false) }
+    // Loaded here, above the per-step card, so the next question is drawn with the picture already in it and its answer buttons do not move.
+    val firstFrame = rememberFirstFrame(app.openSessionId) { app.framePicture(0, com.star.proto.FrameViewMode.VIEW_ORIGINAL) }
     Box(Modifier.fillMaxSize()) {
         androidx.compose.runtime.key(step) { StartupCard {
             when (step) {
-                StartupStep.HORIZON -> HorizonPrompt(app)
-                StartupStep.MOVING -> MovingPrompt(app)
+                StartupStep.HORIZON -> HorizonPrompt(app, firstFrame)
+                StartupStep.MOVING -> MovingPrompt(app, firstFrame)
                 StartupStep.SELECT_HORIZON -> SelectHorizonPrompt(app)
                 StartupStep.SELECT_MOVING_HORIZONS -> SelectMovingHorizonsPrompt(app)
                 StartupStep.REMOVAL -> RemovalPrompt(app) { showSpeedModal = true }
@@ -152,7 +155,7 @@ internal val LocalKeyboardNavigated = androidx.compose.runtime.compositionLocalO
 
 /** The picture-over-word button. The test tag sits on the clickable column, which the UI features click. */
 @Composable
-private fun PictureChoice(choice: StartupPictureChoice, onClick: () -> Unit) {
+internal fun PictureChoice(choice: StartupPictureChoice, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     val focused by source.collectIsFocusedAsState()
@@ -161,7 +164,7 @@ private fun PictureChoice(choice: StartupPictureChoice, onClick: () -> Unit) {
         Modifier
             .clip(StarShapes.card)
             .hoverable(source)
-            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
             .border(2.dp, outline, StarShapes.card)
             .padding(8.dp)
             .testTag(choice.tag),
@@ -173,16 +176,22 @@ private fun PictureChoice(choice: StartupPictureChoice, onClick: () -> Unit) {
     }
 }
 
-/** The footage's own first frame, 320 dp wide; while frame 0 is not extracted yet, asks again each second. */
+/** The footage's own first frame for the sequence [key], or null until it is there: while frame 0 is not extracted yet, asks again each second. */
 @Composable
-private fun FirstFrame(app: AppViewModel) {
-    var picture by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
-    LaunchedEffect(app) {
+internal fun rememberFirstFrame(key: Any?, load: suspend () -> ImageBitmap?): ImageBitmap? {
+    var picture by remember(key) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(key) {
         while (picture == null) {
-            picture = app.framePicture(0, com.star.proto.FrameViewMode.VIEW_ORIGINAL)
+            picture = load()
             if (picture == null) kotlinx.coroutines.delay(1000)
         }
     }
+    return picture
+}
+
+/** The first frame, 320 dp wide; nothing while there is none. */
+@Composable
+private fun FirstFrame(picture: ImageBitmap?) {
     picture?.let {
         androidx.compose.foundation.Image(
             bitmap = it,
@@ -194,9 +203,9 @@ private fun FirstFrame(app: AppViewModel) {
 }
 
 @Composable
-private fun HorizonPrompt(app: AppViewModel) {
+private fun HorizonPrompt(app: AppViewModel, firstFrame: ImageBitmap?) {
     Title(localized("ui.does_this_video_include_a_horizon"))
-    FirstFrame(app)
+    FirstFrame(firstFrame)
     AnswerRow(advanced = { app.startupOpenAdvanced() }) {
         PictureChoice(HORIZON_CHOICES[0]) { app.startupAnswerHorizon(false) }
         PictureChoice(HORIZON_CHOICES[1]) { app.startupAnswerHorizon(true) }
@@ -204,11 +213,11 @@ private fun HorizonPrompt(app: AppViewModel) {
 }
 
 @Composable
-private fun MovingPrompt(app: AppViewModel) {
+private fun MovingPrompt(app: AppViewModel, firstFrame: ImageBitmap?) {
     Title(localized("ui.was_the_camera_moving_during_this_video"))
     Title(localized("ui.or"), small = true)
     Title(localized("ui.was_it_stationary_on_a_tripod_the_entire"))
-    FirstFrame(app)
+    FirstFrame(firstFrame)
     AnswerRow(back = { app.startupGoBack(StartupStep.MOVING) }, advanced = { app.startupOpenAdvanced() }) {
         PictureChoice(CAMERA_CHOICES[0]) { app.startupAnswerMoving(false) }
         PictureChoice(CAMERA_CHOICES[1]) { app.startupAnswerMoving(true) }

@@ -65,7 +65,13 @@ val BOTTOM_BAR_DOT_SIZE = 10.dp
  * What the bar's width depends on, and nothing else: not the current frame's counts, its state or playback, or the bar would change level
  * while scrubbing or playing. Those texts are measured at their worst case.
  */
-data class BottomBarContent(val mode: InteractionMode, val isRunning: Boolean, val buttons: ProcessingButtonsLayout)
+data class BottomBarContent(
+    val mode: InteractionMode,
+    val isRunning: Boolean,
+    val buttons: ProcessingButtonsLayout,
+    /** The view mode when it is one the view picker does not list: the closed view menu says its name. */
+    val unlistedView: com.star.proto.FrameViewMode? = null,
+)
 
 /** Stands in for any count the bar shows. */
 private const val WORST_NUMBER = 9999
@@ -81,6 +87,11 @@ fun bottomBarTransportWidth(level: BottomBarLevel): Dp = when {
 }
 private val SPACING = 8.dp
 
+/** The closed drop-down menus of a tight bar: the arrow, its room, and the pill's padding beside them. */
+val BOTTOM_BAR_MENU_ARROW_WIDTH = 10.dp
+val BOTTOM_BAR_MENU_ARROW_SPACING = 4.dp
+val BOTTOM_BAR_MENU_PADDING = 10.dp
+
 /** An icon button when tight: the icon, and as much room beside it as the button's least width (58) leaves. */
 val BOTTOM_BAR_BUTTON_ICON = 18.dp
 val BOTTOM_BAR_ICON_BUTTON_PADDING = 12.dp
@@ -90,7 +101,7 @@ private fun sum(widths: List<Dp>): Dp = widths.fold(0.dp) { a, b -> a + b } + SP
 
 /** The width the whole row needs at [level]. */
 @Composable
-fun bottomBarWidth(content: BottomBarContent, level: BottomBarLevel): Dp = leftWidth() + bottomBarTransportWidth(level) + rightWidth(content, level) + BOTTOM_BAR_GAP * 2
+fun bottomBarWidth(content: BottomBarContent, level: BottomBarLevel): Dp = bottomBarLeftWidth(level, content.unlistedView) + bottomBarTransportWidth(level) + rightWidth(content, level) + BOTTOM_BAR_GAP * 2
 
 /** The saving and loading indicator's reserved room: its icon and a number. */
 @Composable
@@ -121,12 +132,24 @@ fun bottomBarCountsSlotWidth(level: BottomBarLevel): Dp {
 @Composable
 private fun text(vararg texts: String, size: androidx.compose.ui.unit.TextUnit = 13.sp): Dp = widestWord(texts.toList(), size, wholeText = true)
 
+/** How wide a tight bar's closed menu is when the widest it may say is one of [titles] (`BottomBarMenu`). */
 @Composable
-private fun leftWidth(): Dp {
+fun bottomBarMenuWidth(titles: List<String>): Dp =
+    text(*titles.toTypedArray(), size = StarType.body.fontSize) + BOTTOM_BAR_MENU_ARROW_SPACING + BOTTOM_BAR_MENU_ARROW_WIDTH + BOTTOM_BAR_MENU_PADDING * 2
+
+@Composable
+internal fun bottomBarLeftWidth(level: BottomBarLevel, unlistedView: com.star.proto.FrameViewMode?): Dp {
+    val modeNames = InteractionMode.entries.map { localized(it.labelKey) }
+    val viewNames = VIEW_PICKER_MODES.map { viewPickerLabel(it) }
+    if (level == BottomBarLevel.MENUS) {
+        val unlisted = listOfNotNull(unlistedView?.let { com.star.desktop.domain.ViewModes.longName(it) })
+        return sum(listOf(bottomBarMenuWidth(modeNames), bottomBarMenuWidth(viewNames + unlisted)))
+    }
     val optionPadding = 20.dp
-    val modes = InteractionMode.entries.map { text(localized(it.labelKey), size = StarType.body.fontSize) + optionPadding }
-    val views = VIEW_PICKER_MODES.map { text(viewPickerLabel(it), size = StarType.body.fontSize) + optionPadding }
-    return sum(listOf(sum(modes), text(localized("ui.with")), sum(views), text(localized("ui.frames"))))
+    val modes = sum(modeNames.map { text(it, size = StarType.body.fontSize) + optionPadding })
+    val views = sum(viewNames.map { text(it, size = StarType.body.fontSize) + optionPadding })
+    if (level != BottomBarLevel.FULL) return sum(listOf(modes, views))
+    return sum(listOf(modes, text(localized("ui.with")), views, text(localized("ui.frames"))))
 }
 
 @Composable

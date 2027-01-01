@@ -17,7 +17,12 @@ The Corpus section lists every accepted sample (`review.py corpus --json`), when
 - Facets on the left narrow by property and date. Values of one facet are alternatives, except tags, which are all
   needed. Each value shows how many samples it would give.
 - A grid of thumbnails with the mask's outline, or a sortable table. The filter and layout are remembered. A sample
-  opens in the viewer, read only.
+  opens in the viewer with all that is known of it, the other samples of its scene group, "Show in Finder" and
+  "Copy path". A holdout sample says that it is kept for blind scoring.
+- Camera and the owner's notes can be changed, here and in the Incoming detail; nothing else can. They are saved
+  with `review.py catalog-set --json` on Return or when the field loses focus (`CatalogEditor`: one save at a time;
+  the value shows at once and goes back, with the reason, if it cannot be saved). A camera read from the shoot name
+  says so until confirmed (Return or "Confirm") or changed.
 - The last listing is kept in the app's caches folder and shown at once, with its age while it is not fresh.
 
 ## The viewer
@@ -40,12 +45,17 @@ and a selection; it knows nothing about submissions or samples.
 - The selection is `AppModel.selectedSubmission`, which a notification click also sets. It is dropped when the
   submission leaves the list.
 - A duplicate's "Show" link opens that sample in the Corpus section.
-- Editing masks is not here yet.
+- Masks can be edited and saved: see "The mask editor".
 
 ## Deciding
 
 - Below the submission: precision (the submitter's choice preselected, else none), tags, Approve (Command-Return) and
   Deny, which asks first: denying deletes the files on the NAS for good.
+- A moving submission with more than one mask also has a scope switch: All frames sets every frame (where they differ
+  it says "Mixed"), This frame follows the viewer. The strip marks approximate and changed frames. Approve needs a
+  precision for every frame; the hint beside it shows the first that lacks one. `frames` is sent only when a frame
+  differs from the others or from what was submitted. Changes are kept until decided or the submission changes;
+  "Reset to submitted" undoes them.
 - `DecisionQueue` runs `review.py decide --json` for one decision at a time, in the order they were made. A waiting one
   can be taken back. After a button the next undecided submission is selected.
 - A failed one stays with its message and output until it is retried or dropped; nothing is retried by itself. A
@@ -65,7 +75,29 @@ and a selection; it knows nothing about submissions or samples.
 - Each id is announced once (remembered in `UserDefaults` until it leaves `incoming/`); more than three at once give
   one summary; the first run announces nothing. A notification says only the kind and frame count.
 - The drain is warned about when `reports/drain-status.json` says `ok: false` or is over three hours old.
-- "Check GitHub now" runs the main checkout's `horizon_corpus/drain.py` with its own notification off.
+- "Check GitHub now" runs the main checkout's `horizon_corpus/drain.py`.
+
+## The mask editor
+
+"Edit mask" above the viewer edits the selected frame's mask. Corpus samples and submissions with a queued decision
+cannot be edited.
+
+- **Sky brush**, **Ground brush**: round, sized in screen points, `[` and `]` change it, Option swaps the two while
+  held. **Line**: draw the horizon freehand; on release each column it crosses is sky above and ground below, the
+  last pass winning.
+- A drag is one undo step (Command-Z, Shift-Command-Z); "Revert to saved" is one too. Pan with Space-drag or a
+  two-finger scroll. The edge as opened stays as a dashed line.
+- Unsaved edits are kept per submission and mask file (frames that share a mask share the edit) while the app runs, marked in the strip. They disable Approve, and
+  closing the window or quitting asks first. An approved or denied submission's edits are dropped.
+
+- **Save mask** (Command-S) writes the selected frame's mask as a PNG into a private temporary folder and runs
+  `review.py revise --json`, which replaces the mask on the NAS and runs the checks again. Editing and deciding are
+  locked meanwhile. On success the mask is loaded again, the undo stack is gone and the new checks show; on failure
+  the edits stay and the reason is shown.
+- A mask saved earlier says "mask edited" and has **Restore submitted mask…**, which asks first.
+
+`MaskSaver` (saving and restoring), `MaskEditModel` (the pixels and the undo tiles, no view code), `MaskEditStore` (the unsaved edits), `ViewerEditing`
+(the gestures) and `EditLayer` (drawing, a tile at a time).
 
 ## Install
 

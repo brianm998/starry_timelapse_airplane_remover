@@ -32,7 +32,13 @@ public final class SubmissionStore {
   /// Whether a run has ever given a list.
   public private(set) var hasLoaded = false
   public private(set) var isRefreshing = false
+  /// The owner's undecided changes, by submission id, each with the submission they were made to.
+  private var drafts: [String: (basis: Submission, form: DecisionForm)] = [:]
+  /// `Submission.maskRevision` of each id, which a new listing does not carry.
+  @ObservationIgnored private var maskRevisions: [String: Int] = [:]
 
+  /// Saves changes to the submissions' cameras and notes.
+  @ObservationIgnored public let edits: CatalogEditor?
   private let model: AppModel
   private let settings: AppSettings
   @ObservationIgnored private let runner: any ScriptRunning
@@ -43,12 +49,24 @@ public final class SubmissionStore {
   @ObservationIgnored var keeps: (String) -> Bool = { _ in false }
 
   public init(model: AppModel, settings: AppSettings, runner: any ScriptRunning,
-              slowAfter: Duration = SubmissionStore.slowAfter)
+              slowAfter: Duration = SubmissionStore.slowAfter, edits: CatalogEditor? = nil)
   {
+    self.edits = edits
     self.model = model
     self.settings = settings
     self.runner = runner
     self.slowAfter = slowAfter
+    edits?.observe { [weak self] corpus, id, values in self?.show(values, of: id, corpus: corpus) }
+  }
+
+  /// The corpus `submissions` belongs to.
+  @ObservationIgnored private var listedCorpus: String?
+
+  private func show(_ values: CatalogValues, of id: String, corpus: String) {
+    guard corpus == listedCorpus else { return }
+    for index in submissions.indices where submissions[index].id == id {
+      submissions[index].catalog = values
+    }
   }
 
   /// Newest first or oldest first, by when the submission was made; one with no date counts as the oldest.
@@ -64,9 +82,34 @@ public final class SubmissionStore {
     submissions.first { $0.id == model.selectedSubmission }
   }
 
+  /// The owner's choices for `submission`: as submitted, unless changed since it last changed.
+  func form(for submission: Submission) -> DecisionForm {
+    if let draft = drafts[submission.id], DecisionForm.sameAsDecided(draft.basis, submission) { return draft.form }
+    return DecisionForm(submission)
+  }
+
+  func keep(_ form: DecisionForm, for submission: Submission) {
+    drafts[submission.id] = (submission, form)
+  }
+
+  /// A mask of `id` was rewritten: `fresh` is its new entry, when the command gave one. A run that is going
+  /// may have read the old files, so it gets another.
+  func maskSaved(_ id: String, _ fresh: Submission?) {
+    maskRevisions[id, default: 0] += 1
+    if let index = submissions.firstIndex(where: { $0.id == id }) {
+      var submission = fresh ?? submissions[index]
+      // a mask save leaves the catalogue alone, and a camera or notes save may still be going
+      submission.catalog = submissions[index].catalog
+      submission.maskRevision = maskRevisions[id, default: 0]
+      submissions[index] = submission
+    }
+    if isRefreshing || fresh == nil { Task { await refresh() } }
+  }
+
   /// Takes a decided submission out before the next run says so.
   public func remove(_ id: String) {
     submissions.removeAll { $0.id == id }
+    drafts[id] = nil
     if model.selectedSubmission == id { model.selectedSubmission = nil }
   }
 
@@ -104,10 +147,12 @@ public final class SubmissionStore {
     }
     defer { watchdog.cancel() }
 
-    let list: SubmissionList
+    let corpus = settings.corpusFolder
+    let mark = edits?.mark() ?? 0
+    var list: SubmissionList
     do {
       let output = try await ReviewListing.run("list", runner: runner, checkout: settings.checkoutFolder,
-                                               corpus: settings.corpusFolder)
+                                               corpus: corpus)
       list = try SubmissionList(json: Data(output.utf8))
     } catch SubmissionList.Failure.unknownSchema {
       error = "The list command's answer is of a version this app does not know."
@@ -119,13 +164,32 @@ public final class SubmissionStore {
       self.error = (error as? ReviewListing.Failure)?.reason ?? error.localizedDescription
       return
     }
+    if let edits {
+      list.submissions = list.submissions.map {
+        var submission = $0
+        submission.catalog = edits.reconcile(corpus: corpus, id: submission.id, listed: submission.catalog,
+                                             since: mark)
+        return submission
+      }
+    }
+    listedCorpus = corpus
     apply(list, selectedAtStart: selectedAtStart)
   }
 
   private func apply(_ list: SubmissionList, selectedAtStart: String?) {
     let before = Set(submissions.map(\.id))
-    submissions = list.submissions
+    submissions = list.submissions.map {
+      var submission = $0
+      submission.maskRevision = maskRevisions[submission.id] ?? 0
+      return submission
+    }
     githubError = list.githubError
+    // a changed submission drops its draft for good, also when it changes back later
+    for submission in submissions {
+      if let draft = drafts[submission.id], !DecisionForm.sameAsDecided(draft.basis, submission) {
+        drafts[submission.id] = nil
+      }
+    }
     unreadable = list.unreadable
     error = nil
     hasLoaded = true

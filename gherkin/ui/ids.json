@@ -75,6 +75,7 @@
     "location.short",
     "mode.edit",
     "mode.grid",
+    "mode.menu",
     "mode.scrub",
     "multichoice.apply",
     "multichoice.cancel",
@@ -187,6 +188,7 @@
     "videoimport.format.*",
     "videoimport.import",
     "view.final",
+    "view.menu",
     "view.original"
   ],
   "knownGaps": {

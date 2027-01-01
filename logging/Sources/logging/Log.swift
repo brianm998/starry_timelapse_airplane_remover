@@ -130,16 +130,19 @@ public class Log {
         Log.add(handler: ConsoleLogHandler(at: .info), for: .console)
         Log.add(handler: FileLogHandler(at: .debug), for: .file)
 
+     Adding and removing a handler are queued with the lines, so they take effect in call
+     order: a handler sees every line logged after it is added, up to its removal, and none
+     logged outside that. Behind a backlog, both wait for the lines already queued.
      */
     public static func add(handler: LogHandler, for outputType: Log.Output) {
         if handler.level > minimumLogLevel {
             minimumLogLevel = handler.level
         }
-        Task { await gremlin.add(handler: handler, for: outputType) }
+        gremlin.enqueueAdd(handler: handler, for: outputType)
     }
 
     public static func removeHandler(for outputType: Log.Output) {
-        Task { await gremlin.removeHandler(for: outputType) }
+        gremlin.enqueueRemove(for: outputType)
     }
 
     private nonisolated(unsafe) static var minimumLogLevel: Log.Level = .error
@@ -946,6 +949,9 @@ public let gremlin = LogGremlin()
 /// The lines not yet handed to the handlers, behind a lock so that producers on any thread can
 /// append without going through the gremlin actor.
 ///
+/// Handler changes are queued here too, between the lines, so that a line logged right after
+/// `Log.add` cannot reach the handlers before the handler does.
+///
 /// Read from a moving head rather than with `removeFirst()`, which shifts every element
 /// behind it and so made each line cost the length of the backlog.  That is quadratic in
 /// exactly the case it matters: with millions of lines queued, every line drained moved
@@ -957,8 +963,14 @@ public let gremlin = LogGremlin()
 /// millisecond: an idle process no longer wakes a thousand times a second, and a line is
 /// handed on as soon as it arrives.
 final class LogQueue: @unchecked Sendable {
+    enum Entry {
+        case line(LogHolder)
+        case add(LogHandler, Log.Output)
+        case remove(Log.Output)
+    }
+
     private let lock = NSLock()
-    private var pending: [LogHolder] = []
+    private var pending: [Entry] = []
     private var head = 0
     private var minimumLevel: Log.Level = .error
     private var parked: CheckedContinuation<Void, Never>?
@@ -971,22 +983,34 @@ final class LogQueue: @unchecked Sendable {
     func append(_ holder: LogHolder) {
         lock.lock()
         guard holder.logLevel >= minimumLevel else { lock.unlock(); return }
-        pending.append(holder)
+        appendAndUnlock(.line(holder))
+    }
+
+    /// Queue a handler change. No level applies to it.
+    func appendControl(_ entry: Entry) {
+        lock.lock()
+        appendAndUnlock(entry)
+    }
+
+    /// Called with the lock held; releases it, then wakes a parked drain.
+    private func appendAndUnlock(_ entry: Entry) {
+        pending.append(entry)
         let waiter = parked
         parked = nil
         lock.unlock()
         waiter?.resume()
     }
 
+    /// Everything not yet taken: lines and handler changes alike.
     var count: Int {
         lock.lock(); defer { lock.unlock() }
         return pending.count - head
     }
 
-    func next() -> LogHolder? {
+    func next() -> Entry? {
         lock.lock(); defer { lock.unlock() }
         guard head < pending.count else { return nil }
-        let log = pending[head]
+        let entry = pending[head]
         head += 1
         if head == pending.count {
             // Drained.  Keep the storage only if it is small; a backlog's worth of capacity
@@ -997,7 +1021,7 @@ final class LogQueue: @unchecked Sendable {
             pending.removeFirst(head)
             head = 0
         }
-        return log
+        return entry
     }
 
     /// Returns when there is something queued, or when `wake()` is called. Checks and parks
@@ -1035,7 +1059,8 @@ public actor LogGremlin {
     /// Appended to by any thread, drained by this actor.
     nonisolated let queue = LogQueue()
 
-    /// Flush everything still queued to the handlers and stop the background drain.
+    /// Flush everything still queued to the handlers and stop the background drain.  Queued
+    /// handler changes are applied on the way.
     public func finishLogging() async {
         running = false
         queue.wake()
@@ -1106,9 +1131,34 @@ public actor LogGremlin {
         queue.setMinimumLevel(handler.level)
     }
 
+    /// The number of queued entries, handler changes included.
     public func pendingLogCount() -> Int { queue.count }
 
-    func nextLog() -> LogHolder? { queue.next() }
+    /// The next queued line, after applying any handler changes queued ahead of it.  Returns
+    /// nil once the queue is empty, by which point trailing changes have been applied too.
+    func nextLog() -> LogHolder? {
+        while let entry = queue.next() {
+            switch entry {
+            case .line(let log):
+                return log
+            case .add(let handler, let outputType):
+                add(handler: handler, for: outputType)
+            case .remove(let outputType):
+                removeHandler(for: outputType)
+            }
+        }
+        return nil
+    }
+
+    /// Queue a handler to be installed once the lines logged so far have been handed on.
+    nonisolated func enqueueAdd(handler: LogHandler, for outputType: Log.Output) {
+        queue.appendControl(.add(handler, outputType))
+    }
+
+    /// Queue a handler's removal; it still gets the lines logged before this call.
+    nonisolated func enqueueRemove(for outputType: Log.Output) {
+        queue.appendControl(.remove(outputType))
+    }
 
     /// Queue a line from any thread, without going through the actor. This is what `Log.*`
     /// calls; the actor-isolated `log` below is the same append, kept for callers that are
