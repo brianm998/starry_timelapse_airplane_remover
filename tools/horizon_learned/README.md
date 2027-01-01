@@ -17,6 +17,8 @@ The spike's numbers came from an Intel Mac with torch 2.2.2.
 1. `horizon_test_bench corpus-eval --split dev --out <o> --dump-masks <shipped>`: baseline and the shipped masks.
 2. `train_unet.py <dir> --pretrained resnet18-f37072fd.pth --seed <n>`: one network per place, each leaving that place out, on the **dev** split.
    Writes `<dir>/probs`. The weights are torchvision's ResNet-18; without `--pretrained` a plain U-Net is trained from scratch, which scored worse.
+   `--pretrained resnet18_places365.pth.tar` starts from MIT's Places365 weights instead, the version meant to ship, with `--no-submissions` to keep
+   shoots that users sent in out of training.
    `--all` trains one network on every dev shoot instead (`<dir>/all.pt`), for an export or a holdout check.
 3. `predict_masks.py <dir>/probs <shipped> <masks>`: candidate masks in `unet/`, `smooth/` (the one that was chosen) and `blend/`.
 4. `horizon_test_bench corpus-eval --split dev --masks-dir <masks>/smooth --out <o>`: score a candidate.

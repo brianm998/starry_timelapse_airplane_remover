@@ -82,13 +82,16 @@ class ResNet18(nn.Module):
 
 
 class PretrainedUNet(nn.Module):
-    """A U-Net whose encoder is ResNet-18 trained on ImageNet. Its batch statistics stay as published: batches of 4 from
-    a few places are too small to re-estimate them."""
+    """A U-Net whose encoder is a published ResNet-18 (torchvision's ImageNet one, or Places365's). Its batch statistics
+    stay as published: batches of 4 from a few places are too small to re-estimate them."""
 
     def __init__(self, weights):
         super().__init__()
         self.encoder = ResNet18()
-        self.encoder.load_state_dict(torch.load(weights, weights_only=True, map_location="cpu"))
+        known = torch.load(weights, weights_only=True, map_location="cpu")
+        known = {k.removeprefix("module."): v for k, v in known.get("state_dict", known).items()}
+        self.encoder.fc = nn.Linear(512, len(known["fc.bias"]))  # unused; kept so the file loads whole
+        self.encoder.load_state_dict(known)
         self.stem = block(3, 16)
         ch = [16, 64, 64, 128, 256, 512]
         out = [16, 32, 48, 64, 128]
@@ -174,7 +177,8 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--size", default="1536x1024", help="network input, WxH, multiples of 2^(depth-1)")
     ap.add_argument("--depth", type=int, default=6)
-    ap.add_argument("--pretrained", help="ResNet-18 weights (resnet18-f37072fd.pth): use PretrainedUNet, ignore --depth")
+    ap.add_argument("--pretrained", help="ResNet-18 weights (resnet18-f37072fd.pth or resnet18_places365.pth.tar): use PretrainedUNet, ignore --depth")
+    ap.add_argument("--no-submissions", action="store_true", help="never train on shoots users sent in (they are still predicted)")
     ap.add_argument("--only", help="train just the fold that leaves this place out")
     ap.add_argument("--all", action="store_true", help="leave no place out: train one network on every dev shoot (OUT/all.pt)")
     ap.add_argument("--device", default="mps" if torch.backends.mps.is_available() else "cpu")
@@ -190,7 +194,8 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     pool = ThreadPoolExecutor(3)
     for place in ["nothing"] if a.all else [a.only] if a.only else places:
-        tr = [k for s in samples if s["place"] != place for k in training_keys(s, 12)]
+        tr = [k for s in samples if s["place"] != place
+              and not (a.no_submissions and s["scene_group"].startswith("upload-")) for k in training_keys(s, 12)]
         held = [s for s in samples if s["place"] == place]
         net = (PretrainedUNet(a.pretrained) if a.pretrained else UNet(depth=a.depth)).to(a.device)
         steps = (len(tr) + 3) // 4

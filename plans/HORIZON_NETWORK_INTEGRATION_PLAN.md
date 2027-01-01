@@ -2,6 +2,9 @@
 
 Plan, written 2026-12-31 against `develop` at `298543829`. Nothing here is filed or built into star yet.
 
+**Status, 2027-01-01: on hold.** Check 2 passed, check 1 did not, and check 3 (the network as a guide for star's own search) narrowly missed one of
+its four limits. None of the tickets below is to be filed. The results are under "Before any ticket".
+
 ## Summary
 
 * **The network is worth shipping for moving cameras, if two checks pass first** (see "Before any ticket").
@@ -123,8 +126,7 @@ star uses its own detector, as today, whenever any of these holds:
 * **The network knows when it is unsure.** The measure is how many rows per column are neither clearly sky nor clearly ground
   (probability between 0.1 and 0.9). On moving development shoots it tracks the true error well: rank correlation 0.82 over 114 scores
   (38 frames, 3 runs).
-* **The limit is not set.** It has to be chosen on development shoots, and only helps if star is better on those
-  frames. That is part of the first check.
+* **No limit worked in check 1.** star was worse than the network on the frames it was unsure about, so falling back there would lose accuracy.
 * **It will not catch `10_17`.** There the network was fairly sure (0.5% of the height) and still wrong.
 * **No new setting.** The network is used where it applies and nothing changes on screen. An environment variable,
   `STAR_HORIZON_NETWORK=0`, turns it off for tests and support. So there is nothing to translate and no difference between the two
@@ -151,8 +153,71 @@ These two need the trained networks and the corpus on pronghorn, so they are don
 *Go* if the network's average and p95 error are clearly lower than star's, and no shoot is more than twice as bad. `10_17` counts. Comments in
 `HorizonConsensus.swift` record star at 0.05% there after combining, and 0.41% on a snowy shoot, so the room differs a lot by shoot.
 
-*Needed from you:* where the full sequences are. A look at the top two folder levels of the attached disks found none for
-`03_01_2025-a9-1`, `05_16_2026-a9-3`, `10_17_2026-a9-1` or `11_30_2024-a9-1`, only finished videos of the first. At least two are needed.
+**Result (2027-01-01): no go.** Places365 networks, seeds 11-13, each leaving the scored place out. Errors are % of frame height after neighbouring
+frames are combined, average / p95; the network's column is the mean of its three runs.
+
+| | painted frames | star | network | each run, average |
+|---|---|---|---|---|
+| `03_01_2025-a9-1`, 1,865 frames | 12 | 0.18 / 1.11 | 0.18 / 0.67 | 0.19, 0.18, 0.18 |
+| `05_16_2026-a9-3`, 1,407 frames | 10 | 0.46 / 1.97 | 0.25 / 0.85 | 0.26, 0.22, 0.27 |
+| `10_17_2026-a9-1`, first 640 frames of the video | 3 | 0.08 / 0.55 | 0.24 / 0.90 | 0.19, 0.25, 0.27 |
+| average of the three | 25 | 0.24 / 1.21 | 0.22 / 0.81 | 0.22, 0.22, 0.24 |
+| for comparison: before combining | 25 | 0.45 / 1.97 | 0.27 / 0.96 | |
+
+- **Missed: no shoot more than twice as bad.** `10_17` is 3.0 times as bad, and at least 2.4 times in every run.
+- **Missed: average clearly lower.** 0.22 against 0.24 is not clear. Combining halves star's average error but takes only about a sixth off the
+  network's.
+- **Met: p95 clearly lower**, by about a third. Nearly all of the gain is on `05_16`.
+- **The "unsure" fallback does not help.** Where the network is unsure star is worse still: 0.60 against 0.32 on the 19 of 75 scores above 1.3% unsure. No limit tried
+  selects frames where star is better, and the network is sure, and wrong, on `10_17`.
+- **The network sits low everywhere**: a median of 3 to 7 pixels below the painted line in all three shoots and runs, where star is 1 pixel above. One row
+  of the network's input is about 4 pixels of a 4,000-row frame. It also cuts off faint distant hills.
+- **The `10_17` masks are not the reason.** They do float above the skyline near the edges, in all three frames. But over the middle 80% of the width, where
+  they look right, star is at 0.03 and the network at 0.16.
+
+How it was done: star was not run twice. Its per-frame detector (`develop` at `eaac0e367`) and the network each gave a line for every frame, and both went
+through `HorizonConsensus` with the same stored ground alignment and no painted horizons. On the video the replay gave star's own per-frame lines exactly,
+and its combined lines to within 1 pixel (16 frames compared). So this does not test what the network's lines would do to the alignment itself. The video's frames
+line up with the 199 originals to 0.1 pixel; the originals alone give the same picture (star 0.09, network 0.26).
+
+**Check 3: the network as a guide for star's own search**
+
+Method and limits written 2027-01-01, before any such line was computed.
+
+*Method.* One, with nothing to tune. The network's smoothed line goes into star's guided detector, `CombinedHorizonDetector.detect(image:prior:)`, at full size and
+with the search radius star uses around painted horizons (50 pixels either side, `FrameHorizonProcessor.detectionPrior`). Same networks (seeds 11-13, each leaving the
+scored place out), same three shoots and 25 painted frames, same combining step and stored alignment as check 1. star's figures are check 1's.
+
+*Go* if all of these hold for the finished lines, after combining:
+
+1. The three-run average error is at most 0.19 (star 0.24), a fifth lower.
+2. The three-run average p95 is at most 0.91 (star 1.21), a quarter lower.
+3. No shoot is more than twice as bad as star in the three-run average. `10_17` counts, so it may be at most 0.16.
+4. Every one of the three runs has a lower average than star.
+
+It is scored once. If it misses, neither the radius nor the method is adjusted to these shoots afterwards. A pass means "worth a fair test on moving shoots from new
+places", not "ready to ship", because the idea came from looking at these same shoots.
+
+**Result (2027-01-01): no go, on one limit of the four, by 0.002.** Errors are % of frame height after combining, average / p95; the last two columns are
+means of three runs.
+
+| | star | network alone | network as guide |
+|---|---|---|---|
+| `03_01_2025-a9-1` | 0.18 / 1.11 | 0.18 / 0.67 | 0.19 / 1.21 |
+| `05_16_2026-a9-3` | 0.46 / 1.97 | 0.25 / 0.85 | 0.26 / 1.19 |
+| `10_17_2026-a9-1` | 0.08 / 0.55 | 0.24 / 0.90 | 0.05 / 0.34 |
+| average of the three | 0.242 / 1.208 | 0.223 / 0.807 | 0.165 / 0.912 |
+| for comparison: before combining | 0.45 / 1.97 | 0.27 / 0.96 | 0.21 / 1.12 |
+
+1. Met: average 0.165 (limit 0.19).
+2. **Missed: p95 0.9119 (limit 0.91).** The limit is not rounded to fit.
+3. Met: the worst shoot is 1.04 times star (`03_01`).
+4. Met: the runs are 0.160, 0.164 and 0.170.
+
+- **The low offset is gone**: the median is 0 pixels in every run, from 4 to 7 for the network alone.
+- **Most of the gain is again on one shoot**, `05_16`. `03_01` does not improve on star, and its p95 is slightly worse.
+- **The guided line keeps more large mistakes than the network alone** (p95 0.91 against 0.81), while its average is lower.
+- As set beforehand, the radius and method are not adjusted to these shoots. A fresh test needs moving shoots from new places, with its own limits set first.
 
 **Check 2: does it work from the Places365 weights?**
 
@@ -163,6 +228,22 @@ These two need the trained networks and the corpus on pronghorn, so they are don
 *Go* if, on the moving development shoots, the three-run average error is at most 0.24 and p95 at most 1.0 (round 3 had 0.19 and 0.70), and every
 shoot except `10_17` beats star. These limits are set now, before any result. The holdout is not read again: it is used up for
 choosing between versions of this network.
+
+**Result (2026-12-31): go.** Three runs (seeds 11-13) from the Places365 weights, without the submitted shoot, with the line smoothed as in round 3.
+Errors are % of frame height; the per-shoot rows are averages of the three runs.
+
+| moving development shoots | star | Places365, average | each run | round 3 (ImageNet) | limit |
+|---|---|---|---|---|---|
+| average error | 0.47 | 0.215 | 0.267, 0.172, 0.207 | 0.193 | 0.24 |
+| p95 | 2.07 | 0.77 | 0.98, 0.58, 0.75 | 0.70 | 1.0 |
+| `03_01_2025-a9-1` | 0.31 | 0.12 | 0.12, 0.12, 0.13 | 0.13 | beat star |
+| `05_16_2026-a9-3` | 1.17 | 0.41 | 0.64, 0.26, 0.34 | 0.32 | beat star |
+| `11_30_2024-a9-1` | 0.33 | 0.06 | 0.11, 0.04, 0.04 | 0.05 | beat star |
+| `10_17_2026-a9-1` | 0.08 | 0.26 | 0.20, 0.27, 0.32 | 0.28 | exempt |
+
+- One run of the three (seed 11, 0.267) was above 0.24 by itself. The limit was set on the average, but the network that ships is a single run.
+- Without smoothing the average would be 0.26 and p95 1.15, over both limits, so the smoothing step in ticket B is not optional.
+- The holdout was not read, so its result (0.14 against star's 0.48) belongs to the ImageNet version only.
 
 **Then, still here:** train the final network on all the allowed shoots, rewrite `export_onnx.py` to produce the 25 MB file (colour swap moved, layers
 folded and scaled, 16-bit weights), check it on OpenCV 4.12, and land the file, its credit text and the tool on `develop`. Commit the file to git rather than
