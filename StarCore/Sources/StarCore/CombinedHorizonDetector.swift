@@ -204,10 +204,13 @@ public enum CombinedHorizonDetector {
         // it awaits `horizonMask`, an async API of its own.
         async let otsuResult = runOtsu(scaled: scaled, image: image, prior: prior)
         let dpParams = bandedParams
+        // Unguided per-frame only: the temporal guess and a prior's band keep the old choice.
+        let dpByEdgeSupport = params.chainStairSteps && prior == nil
         async let dpResult = NativeWork.runUnlessCancelled {
             runDP(scaled: scaled, image: image, params: dpParams,
                   searchTopFraction: searchTop,
-                  searchBottomFraction: searchBottom)
+                  searchBottomFraction: searchBottom,
+                  byEdgeSupport: dpByEdgeSupport)
         }
         async let sioxTask = NativeWork.runUnlessCancelled {
             runSIOX(scaled: scaled, image: image, params: dpParams)
@@ -972,13 +975,31 @@ public enum CombinedHorizonDetector {
         line.map { y in y.flatMap { $0 <= cropRow + 1 ? nil : $0 } }
     }
 
+    /// How `runDP` ranks one grid candidate; the highest wins.
+    ///
+    /// With `edgeSupport` (the candidate's own `DPHorizonPrepared.edgeSupport`) it is
+    /// coverage * support, so a line that follows an edge beats a flatter one that does not.
+    /// Without it, half coverage and half smoothness, where the flattest line wins.
+    static func dpCandidateScore(_ horizonY: [Int?], edgeSupport: Double?) -> Double {
+        let defined = horizonY.compactMap { $0 }
+        guard !defined.isEmpty else { return 0 }
+        let coverage = Double(defined.count) / Double(horizonY.count)
+        if let edgeSupport { return coverage * edgeSupport }
+        let diffs = zip(defined.dropLast(), defined.dropFirst()).map { abs($0 - $1) }
+        let smoothness = diffs.isEmpty ? 1.0 :
+            1.0 / (1.0 + Double(diffs.reduce(0, +)) / Double(diffs.count))
+        return coverage * 0.5 + smoothness * 0.5
+    }
+
     /// Run DP with grid search and return per-column horizon Y at full resolution.
+    /// `byEdgeSupport` picks the candidate as `dpCandidateScore` describes.
     static func runDP(
         scaled: PixelatedImage,
         image: PixelatedImage,
         params: Params,
         searchTopFraction: Double = 0.0,
-        searchBottomFraction: Double = 1.0
+        searchBottomFraction: Double = 1.0,
+        byEdgeSupport: Bool = false
     ) -> [Int?]? {
         var bestMask: PixelatedImage? = nil
         var bestScore = -1.0
@@ -998,14 +1019,11 @@ public enum CombinedHorizonDetector {
                     ) else { continue }
 
                     let horizonY = extractHorizonY(from: mask)
-                    let defined = horizonY.compactMap { $0 }
-                    guard !defined.isEmpty else { continue }
+                    guard horizonY.contains(where: { $0 != nil }) else { continue }
 
-                    let coverage = Double(defined.count) / Double(horizonY.count)
-                    let diffs = zip(defined.dropLast(), defined.dropFirst()).map { abs($0 - $1) }
-                    let smoothness = diffs.isEmpty ? 1.0 :
-                        1.0 / (1.0 + Double(diffs.reduce(0, +)) / Double(diffs.count))
-                    let score = coverage * 0.5 + smoothness * 0.5
+                    let score = dpCandidateScore(
+                        horizonY,
+                        edgeSupport: byEdgeSupport ? prepared.edgeSupport(horizonY) : nil)
 
                     if score > bestScore {
                         bestScore = score

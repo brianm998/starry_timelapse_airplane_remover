@@ -852,6 +852,28 @@ MatWrapperRef pib_dp_solve(DPPreparedRef prepared,
     return nullptr;
 }
 
+double pib_dp_edge_support(DPPreparedRef prepared, const int *rowPerColumn, int width) {
+    if (!prepared || !rowPerColumn) return 0;
+    try {
+        const int cols = std::min(width, prepared->cols);
+        double sum = 0;
+        int counted = 0;
+        for (int x = 0; x < cols; x++) {
+            const int y = rowPerColumn[x];
+            if (y < 0) continue;
+            // y is the first ground row, so the edge sits on it or on the row above; a row
+            // either side also allows for the width of the Sobel kernel.
+            float best = 0;
+            for (int row = std::max(0, y - 1); row <= std::min(prepared->rows - 1, y + 1); row++)
+                best = std::max(best, prepared->sobelNorm.at<float>(row, x));
+            sum += best;
+            counted++;
+        }
+        return counted ? sum / counted : 0;
+    } KHT_CATCH_LOG("pib_dp_edge_support")
+    return 0;
+}
+
 MatWrapperRef pib_dp_horizon_mask(MatWrapperRef img,
                                   double cannyMin, double cannyMax,
                                   bool useL2Gradient,

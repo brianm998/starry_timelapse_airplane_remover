@@ -88,6 +88,9 @@ MatWrapperRef pib_dp_solve(DPPreparedRef prepared,
                            double sobelWeight, double cannyWeight,
                            double searchTopFraction,
                            double searchBottomFraction);
+// The mean, over the columns with a row >= 0, of the strongest vertical Sobel response (0...1)
+// within a row of `rowPerColumn` (the first ground row, as `pib_dp_solve` writes its mask).
+double pib_dp_edge_support(DPPreparedRef prepared, const int *rowPerColumn, int width);
 MatWrapperRef pib_dp_horizon_mask(MatWrapperRef img,
                                   double cannyMin, double cannyMax,
                                   bool useL2Gradient,
