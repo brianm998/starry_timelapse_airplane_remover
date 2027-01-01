@@ -23,6 +23,7 @@ The spike's numbers came from an Intel Mac with torch 2.2.2.
 3. `predict_masks.py <dir>/probs <shipped> <masks>`: candidate masks in `unet/`, `smooth/` (the one that was chosen) and `blend/`.
 4. `horizon_test_bench corpus-eval --split dev --masks-dir <masks>/smooth --out <o>`: score a candidate.
 5. `export_onnx.py` exports only the spike's four-level U-Net. The pretrained network needs the changes listed in the integration plan.
+6. `sequence_check/` scores finished lines on whole sequences, after neighbouring frames are combined. See its README.
 
 Every script here reads the corpus through `common.dev_samples()`, which returns split == dev only. Holdout was read once, for the final check of
 2026-12-31, and is used up for choosing between versions of this network.
