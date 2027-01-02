@@ -513,7 +513,7 @@ final class CorpusEvalTests: XCTestCase {
         let text = String(decoding: data, as: UTF8.self)
         let summary = try String(contentsOfFile: out + "/summary.md", encoding: .utf8)
         let overlays = pngs(under: out + "/overlays")
-        XCTAssertEqual(overlays.count, 3, "\(overlays)")
+        XCTAssertEqual(overlays.count, 5, "\(overlays)")
         for id in ["secretone", "secrettwo"] {
             XCTAssertFalse(text.contains(id))
             XCTAssertFalse(summary.contains(id))
@@ -624,7 +624,9 @@ final class CorpusEvalTests: XCTestCase {
         var evaluator = CorpusEvaluator()
         evaluator.detectors = fake
         try await evaluator.run(root: tmp, manifestPath: m, outDir: tmp + "/out", starSHA: "abc")
-        XCTAssertEqual(pngs(under: tmp + "/out/overlays").count, 10)
+        for category in ["moving_per-frame_exact", "moving_band-simulated_exact"] {
+            XCTAssertEqual(pngs(under: tmp + "/out/overlays/" + category).count, 10, category)
+        }
     }
 
     // A5
@@ -728,20 +730,26 @@ final class CorpusEvalTests: XCTestCase {
     // dominate (this test took ~250 s with four wide samples); one wide moving frame and one wide
     // stationary sample (the temporal median plus DP path) remain, the rest are narrow (#1774).
     func testEightBitJPEGAndSixteenBitTIFFEvaluate() async throws {
+        // One masked-role frame each, as in the corpus, so band-simulated fits the stationary ones once.
+        func still(_ s: CorpusManifestSample) -> CorpusManifestSample {
+            var s = s
+            s.frames[1].role = "extra"
+            return s
+        }
         let m = try manifest([
             sample("jpeg", split: "dev", ext: "jpg", bits: 8, width: 1800, height: 1200,
                    horizon: 800, frames: 1),
             sample("tiff", split: "dev", ext: "tiff", bits: 16, width: 640, height: 420,
                    horizon: 280, frames: 1),
-            sample("jpegstill", split: "dev", kind: "stationary", ext: "jpg", bits: 8,
-                   width: 640, height: 420, horizon: 280, frames: 2),
-            sample("tiffstill", split: "dev", kind: "stationary", ext: "tiff", bits: 16,
-                   width: 1800, height: 1200, horizon: 800, frames: 2),
+            still(sample("jpegstill", split: "dev", kind: "stationary", ext: "jpg", bits: 8,
+                         width: 640, height: 420, horizon: 280, frames: 2)),
+            still(sample("tiffstill", split: "dev", kind: "stationary", ext: "tiff", bits: 16,
+                         width: 1800, height: 1200, horizon: 800, frames: 2)),
         ])
         let results = try await CorpusEvaluator().run(
             root: tmp, manifestPath: m, outDir: tmp + "/out", starSHA: "abc")
         let rows = try XCTUnwrap(results.splits["dev"]?.samples)
-        XCTAssertEqual(rows.count, 6)
+        XCTAssertEqual(rows.count, 10)
         for row in rows {
             XCTAssertLessThan(row.metrics["mean_error_pct"]!, 2, "\(row.id) \(row.path)")
         }
