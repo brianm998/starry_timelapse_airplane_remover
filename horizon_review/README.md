@@ -42,6 +42,7 @@ and a selection; it knows nothing about submissions or samples.
   change and on Refresh, one run at a time. A failed or slow run keeps the list on screen and says why.
 - The list is newest first (or oldest); the detail has the viewer (painted frames first, then the extras) and below
   it the facts and checks. Text a submitter typed is shown as plain text.
+- Drag the edge above the information to resize the picture; double-click resets; the height is kept.
 - The selection is `AppModel.selectedSubmission`, which a notification click also sets. It is dropped when the
   submission leaves the list.
 - A duplicate's "Show" link opens that sample in the Corpus section.

@@ -12,6 +12,8 @@ struct SubmissionDetailView: View {
   var showSample: ((String) -> Void)?
   var edits: CatalogEditor?
   var cameras: [String] = []
+  /// Told where the decision bar is, in the window.
+  var decisionBarMoved: ((CGRect) -> Void)?
   @State private var frame: String?
 
   private var editing: MaskEditContext? {
@@ -25,17 +27,19 @@ struct SubmissionDetailView: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      HorizonViewer(items: submission.viewerItems, selection: $frame, source: source,
-                    marks: decisions.form(for: submission).marks(in: submission))
-        .maskEditing(editing)
-        .frame(minHeight: 240, maxHeight: .infinity)
-      Divider()
-      ScrollView {
-        SubmissionInfoView(submission: submission, showSample: showSample, edits: edits, cameras: cameras)
+      DetailSplit {
+        HorizonViewer(items: submission.viewerItems, selection: $frame, source: source,
+                      marks: decisions.form(for: submission).marks(in: submission))
+          .maskEditing(editing)
+          .frame(maxHeight: .infinity)
+      } bottom: {
+        ScrollView {
+          SubmissionInfoView(submission: submission, showSample: showSample, edits: edits, cameras: cameras)
+        }
       }
-      .frame(minHeight: 80, idealHeight: 180, maxHeight: 260)
       Divider()
       DecisionBar(submission: submission, context: decisions, frame: $frame)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { decisionBarMoved?($0) }
     }
   }
 }
