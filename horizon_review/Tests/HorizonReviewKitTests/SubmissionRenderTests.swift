@@ -9,7 +9,8 @@ import XCTest
 @MainActor
 final class SubmissionRenderTests: XCTestCase {
   private func render(_ view: some View, width: CGFloat = 700, height: CGFloat = 600, name: String,
-                      until ready: () -> Bool = { true }) async throws -> Data
+                      until ready: () -> Bool = { true },
+                      inspect: (NSView) -> Void = { _ in }) async throws -> Data
   {
     let host = NSHostingView(rootView: view.frame(width: width, height: height, alignment: .top)
       .background(Color.white)
@@ -30,6 +31,7 @@ final class SubmissionRenderTests: XCTestCase {
     let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
     host.cacheDisplay(in: host.bounds, to: bitmap)
     XCTAssertFalse(window.isVisible)
+    inspect(host)
     let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
     if let folder = ProcessInfo.processInfo.environment["HORIZON_REVIEW_RENDERS"] {
       try png.write(to: URL(filePath: folder).appending(path: "\(name).png"))
@@ -104,6 +106,79 @@ final class SubmissionRenderTests: XCTestCase {
     model.open(submission: "a")
     let view = IncomingView(model: model, store: store, queue: makeQueue(runner), source: loader)
     _ = try await render(view, width: 1000, height: 800, name: "incoming-detail") { store.selected != nil }
+  }
+
+  /// A submission with one painted frame on disk, and what its detail needs.
+  private func pictured() throws -> (root: URL, entry: [String: Any]) {
+    let root = try ImageFixtures.folder(self)
+    let folder = root.appending(path: "incoming/a")
+    let frame = try ImageFixtures.image(width: 300, height: 200, bits: 8, channels: 3) { _, y in
+      [60, 90, y < 100 ? 220 : 30]
+    }
+    let mask = try ImageFixtures.image(width: 300, height: 200, bits: 8, channels: 1) { _, y in [y < 100 ? 255 : 0] }
+    try ImageFixtures.write(frame, to: folder.appending(path: "frames/a.tif"), type: .tiff)
+    try ImageFixtures.write(mask, to: folder.appending(path: "masks/a.tif"), type: .tiff)
+    var entry = SubmissionFixtures.entry("a")
+    entry["folder"] = folder.path
+    entry["sequence"] = "seq"
+    entry["notes"] = String(repeating: "a long note\n", count: 30)
+    entry["frames"] = [["name": "a.tif", "file": "frames/a.tif", "role": "masked"]]
+    entry["masks"] = [["applies_to": "a.tif", "file": "masks/a.tif"]]
+    return (root, entry)
+  }
+
+  private func defaults(infoHeight: Double) -> UserDefaults {
+    let suite = "horizon-review-\(UUID().uuidString)"
+    addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
+    let defaults = UserDefaults(suiteName: suite)!
+    defaults.set(infoHeight, forKey: InfoHeight.key)
+    return defaults
+  }
+
+  private func find<Found: NSView>(_ type: Found.Type, in view: NSView) -> [Found] {
+    (view as? Found).map { [$0] } ?? view.subviews.flatMap { find(type, in: $0) }
+  }
+
+  func testASmallerInfoAreaGivesThePictureMoreHeight() async throws {
+    let (root, entry) = try pictured()
+    let submission = try SubmissionFixtures.submission(entry)
+    let (model, store) = makeStore(FakeRunner())
+    let context = DecisionContext(model: model, store: store, queue: makeQueue(FakeRunner()))
+    let loader = FrameImageLoader(thumbnailFolder: root.appending(path: "thumbnails"))
+
+    func canvasHeight(info: Double) async throws -> CGFloat {
+      let view = SubmissionDetailView(submission: submission, source: loader, decisions: context)
+        .defaultAppStorage(defaults(infoHeight: info))
+      var height: CGFloat = 0
+      _ = try await render(view, width: 700, height: 900, name: "detail-info-\(Int(info))", inspect: { host in
+        height = self.find(ViewerCanvasView.self, in: host).first?.frame.height ?? 0
+      })
+      return height
+    }
+
+    let tall = try await canvasHeight(info: 240)
+    let short = try await canvasHeight(info: 60)
+    XCTAssertGreaterThan(tall, 0)
+    XCTAssertEqual(short - tall, 180, accuracy: 1)
+  }
+
+  func testTheDecisionBarStaysAtTheMinimumWindow() async throws {
+    let (root, entry) = try pictured()
+    let submission = try SubmissionFixtures.submission(entry)
+    let (model, store) = makeStore(FakeRunner())
+    let context = DecisionContext(model: model, store: store, queue: makeQueue(FakeRunner()))
+    let loader = FrameImageLoader(thumbnailFolder: root.appending(path: "thumbnails"))
+    // the detail's share of a 900×600 window: beside the sidebar and the list, below the sort row
+    let size = CGSize(width: 440, height: 555)
+    var bar = CGRect.zero
+    var detail = SubmissionDetailView(submission: submission, source: loader, decisions: context)
+    detail.decisionBarMoved = { bar = $0 }
+    // as much information as there can be
+    _ = try await render(detail.defaultAppStorage(defaults(infoHeight: 10_000)), width: size.width,
+                         height: size.height, name: "detail-minimum", until: { bar.height > 0 })
+    XCTAssertGreaterThan(bar.height, 100, "precision, tags and the buttons")
+    XCTAssertEqual(bar.maxY, size.height, accuracy: 1, "the bar ends where the window does")
+    XCTAssertGreaterThanOrEqual(bar.minY, 0)
   }
 
   func testTheEmptyStateSaysWhenTheDrainLastRan() async throws {
