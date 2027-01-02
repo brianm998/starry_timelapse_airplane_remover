@@ -56,13 +56,13 @@ DETECTION_FILES = (
     "StarCpp/Sources/StarCpp/RandomWalkerHorizon.cpp",
     "StarCpp/Sources/StarCpp/SkyTrackingHorizon.cpp",
 )
-# What the band-guided path runs (the painter's band fit), for the tasks of its failure modes.
+# What the band paths run (the painter's band fit), for the tasks of its failure modes.
 BAND_FILES = (
     "StarCore/Sources/StarCore/FrameHorizonProcessor.swift",
     "StarCore/Sources/StarCore/CombinedHorizonDetector.swift",
     "StarCore/Sources/StarCore/HorizonInteraction.swift",
 )
-BAND_PATH = "band-guided"
+BAND_PATHS = ("band-guided", "band-simulated")
 # What star showed a submitter before they corrected it; fixed per sample, so it has no failure modes.
 FIRST_FIT_PATH = "first-fit"
 FIRST_FIT_METRICS = ("mean_error_pct", "p95_error_pct", "columns_off_pct")
@@ -78,11 +78,11 @@ MODES = {
     "local-spikes": "the line is right on average but far off in places",
     "sky-miss": "painted sky is detected as ground",
     "ground-leak": "painted ground well below the line is detected as sky",
-    "band-line-too-high": "the band-guided line is too high: sky is called ground inside the user's band",
-    "band-line-too-low": "the band-guided line is too low: ground is called sky inside the user's band",
-    "band-local-spikes": "the band-guided line is right on average but far off in places",
+    "band-line-too-high": "the band fit's line is too high: sky is called ground inside the user's band",
+    "band-line-too-low": "the band fit's line is too low: ground is called sky inside the user's band",
+    "band-local-spikes": "the band fit's line is right on average but far off in places",
     "band-sky-miss": "painted sky is detected as ground by the band-guided fit",
-    "band-ground-leak": "painted ground well below the band-guided line is detected as sky",
+    "band-ground-leak": "painted ground well below the band fit's line is detected as sky",
 }
 # The metric that measures how bad each mode is.
 MODE_METRIC = {
@@ -133,11 +133,12 @@ def base_path(path: str) -> str:
 def failure_modes(precision: str, metrics: Mapping[str, float], path: str = "per-frame") -> list[str]:
     """The ways a sample misses its target; none for one that meets it or whose mask is unreviewed.
 
-    The band-guided path has its own family (`band-` modes): its failures are the band fit's, not the detectors'."""
+    The band paths (`band-guided`, `band-simulated`) have their own family (`band-` modes): their failures are the
+    band fit's, not the detectors'."""
     path = base_path(path)
     if path == FIRST_FIT_PATH:
         return []
-    if path == BAND_PATH:
+    if path in BAND_PATHS:
         return ["band-" + mode for mode in failure_modes(precision, metrics)]
     if precision == "exact":
         mean, p95 = metrics["mean_error_pct"], metrics["p95_error_pct"]
@@ -196,7 +197,11 @@ def clusters_of(results: Doc) -> list[Cluster]:
         for mode in failure_modes(row["precision"], row["metrics"], row["path"]):
             for tag in sorted(set(row["tags"])) or ["untagged"]:
                 cluster = Cluster(row["precision"], mode, tag)
-                found.setdefault(cluster.key, cluster).rows.append(row)
+                rows = found.setdefault(cluster.key, cluster).rows
+                if mode.startswith("band-"):
+                    add_worse(rows, row, MODE_METRIC[mode])
+                else:
+                    rows.append(row)
     merged: dict[str, Cluster] = {}
     for cluster in found.values():
         same = merged.setdefault(cluster.signature, cluster)
@@ -204,6 +209,16 @@ def clusters_of(results: Doc) -> list[Cluster]:
             same.tags = sorted(same.tags + cluster.tags)
             same.tag = same.tags[0]
     return sorted(merged.values(), key=lambda c: (-len(c.ids), -c.error, c.key))
+
+
+def add_worse(rows: list[Doc], row: Doc, metric: str) -> None:
+    """One row per sample: a sample failing on both band paths keeps the one worse by `metric`."""
+    for i, other in enumerate(rows):
+        if other["id"] == row["id"]:
+            if row["metrics"][metric] > other["metrics"][metric]:
+                rows[i] = row
+            return
+    rows.append(row)
 
 
 def matches(glob: str, path: str) -> bool:

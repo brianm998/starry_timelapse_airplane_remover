@@ -124,6 +124,26 @@ class NightlyTests(unittest.TestCase):
         }
         self.assertEqual(found, {"exact/line-too-high/trees": ["a"], "exact/band-line-too-high/trees": ["a"]})
 
+    def test_simulated_band_is_band_family(self) -> None:
+        high = {"mean_error_pct": 2.0, "p95_error_pct": 2.0, "signed_mean_pct": -2.0}
+        self.assertEqual(nightly.failure_modes("exact", high, "band-simulated"), ["band-line-too-high"])
+        self.assertEqual(nightly.failure_modes("exact", high, "band-simulated/exact"), ["band-line-too-high"])
+        guided = band_row("a", mean_error_pct=2.0, p95_error_pct=2.0, signed_mean_pct=-2.0)
+        worse = dict(band_row("a", mean_error_pct=4.0, p95_error_pct=4.0, signed_mean_pct=-4.0), path="band-simulated")
+        for rows in ([guided, worse], [worse, guided]):
+            (cluster,) = nightly.clusters_of({"schema": 1, "splits": {"dev": {"samples": rows}}})
+            self.assertEqual(cluster.key, "exact/band-line-too-high/trees")
+            self.assertEqual(cluster.rows, [worse])
+            self.assertEqual(cluster.error, 4.0)
+
+    def test_a_new_simulated_category_passes_as_new(self) -> None:
+        results = doc(GOOD)
+        results["splits"]["dev"]["aggregates"]["moving/band-simulated/exact"] = {"metrics": GOOD}
+        results["splits"]["dev"]["samples"].append({"id": "a", "path": "band-simulated", "metrics": GOOD})
+        judged = judge(results, doc(GOOD))
+        self.assertEqual(judged["category/dev/moving/band-simulated/exact"], "pass")
+        self.assertEqual(judged["sample/a"], "pass")
+
     def test_every_mode_has_a_metric_and_the_band_files_exist(self) -> None:
         self.assertEqual(set(nightly.MODES), set(nightly.MODE_METRIC))
         for path in nightly.BAND_FILES:
