@@ -1,6 +1,6 @@
 {
   "input_mode": "reduced",
-  "manifest_sha256": "40df7fecae41986bfc14621c05b5e55fccaa809280a489b9a88cd27e7a3b0931",
+  "manifest_sha256": "5194660158938408662db73825288db2285cf222ee407e3c2b7ac803e02429a5",
   "sample_tolerances": {
     "ground_leak_pct": 1.0,
     "mean_error_pct": 0.5,
@@ -625,15 +625,15 @@
           "samples": 2
         },
         "stationary/band-guided/exact": {
-          "frames": 1,
+          "frames": 2,
           "metrics": {
-            "columns_off_pct": 0.5,
-            "mean_error_pct": 0.05268861293345829,
-            "p95_error_pct": 0.32802249297094654,
-            "signed_mean_pct": 0.04486879100281162,
-            "sky_iou": 0.9993335791817397
+            "columns_off_pct": 8.296875,
+            "mean_error_pct": 0.19283793070631736,
+            "p95_error_pct": 1.1466972549084962,
+            "signed_mean_pct": -0.07572453056317072,
+            "sky_iou": 0.9977854379325275
           },
-          "samples": 1
+          "samples": 2
         },
         "stationary/band-simulated/approximate": {
           "frames": 1,
@@ -644,26 +644,26 @@
           "samples": 1
         },
         "stationary/band-simulated/exact": {
-          "frames": 50,
+          "frames": 51,
           "metrics": {
-            "columns_off_pct": 11.830620659722221,
-            "mean_error_pct": 0.4580335077901993,
-            "p95_error_pct": 1.7447266262380667,
-            "signed_mean_pct": -0.32875557966481955,
-            "sky_iou": 0.994284758037534
+            "columns_off_pct": 12.896402994791666,
+            "mean_error_pct": 0.4267719429624436,
+            "p95_error_pct": 1.7998879738900615,
+            "signed_mean_pct": -0.2956461477809029,
+            "sky_iou": 0.9947728926989794
           },
-          "samples": 3
+          "samples": 4
         },
         "stationary/first-fit/exact": {
-          "frames": 1,
+          "frames": 2,
           "metrics": {
-            "columns_off_pct": 0.5625,
-            "mean_error_pct": 0.04500058575445173,
-            "p95_error_pct": 0.32802249297094654,
-            "signed_mean_pct": 0.04500058575445173,
-            "sky_iou": 0.9994307923729512
+            "columns_off_pct": 50.28125,
+            "mean_error_pct": 3.373459581599734,
+            "p95_error_pct": 4.375522711155571,
+            "signed_mean_pct": -3.328458995845282,
+            "sky_iou": 0.9618208243649409
           },
-          "samples": 1
+          "samples": 2
         },
         "stationary/per-frame/approximate": {
           "frames": 41,
@@ -674,15 +674,15 @@
           "samples": 1
         },
         "stationary/per-frame/exact": {
-          "frames": 98,
+          "frames": 100,
           "metrics": {
-            "columns_off_pct": 12.248480902777779,
-            "mean_error_pct": 0.3790860516267505,
-            "p95_error_pct": 1.5770847745731318,
-            "signed_mean_pct": 0.14599081002558337,
-            "sky_iou": 0.9952876405111178
+            "columns_off_pct": 18.034016927083336,
+            "mean_error_pct": 0.526428922201579,
+            "p95_error_pct": 1.9549240161193668,
+            "signed_mean_pct": 0.315224711403137,
+            "sky_iou": 0.9937697054150568
           },
-          "samples": 3
+          "samples": 4
         },
         "stationary/temporal/approximate": {
           "frames": 41,
@@ -693,20 +693,20 @@
           "samples": 1
         },
         "stationary/temporal/exact": {
-          "frames": 98,
+          "frames": 100,
           "metrics": {
-            "columns_off_pct": 3.3541666666666665,
-            "mean_error_pct": 0.18041263181766956,
-            "p95_error_pct": 1.5442877450020858,
-            "signed_mean_pct": 0.11736351557138656,
-            "sky_iou": 0.9977476317766506
+            "columns_off_pct": 2.8515625,
+            "mean_error_pct": 0.1630571926278755,
+            "p95_error_pct": 1.263503595368317,
+            "signed_mean_pct": 0.11391319587367328,
+            "sky_iou": 0.9979973169034448
           },
-          "samples": 3
+          "samples": 4
         }
       }
     }
   },
-  "star_sha": "b0b09feea923de2128f31402bfaa31ec46016ae4-dirty",
+  "star_sha": "78e7d0475b3a2bb009750ec81bbef5e1834b86c9-dirty",
   "tolerances": {
     "columns_off_pct": null,
     "ground_leak_pct": 0.2,
