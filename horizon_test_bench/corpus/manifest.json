@@ -6337,6 +6337,510 @@
       ]
     },
     {
+      "bit_depth" : 16,
+      "format" : "tiff",
+      "frames" : [
+        {
+          "file" : "frames/LRT_00001.tif",
+          "index" : 0,
+          "role" : "masked",
+          "sha256" : "2399b7fb4e4ca69d77310ec374e97ebf81e11a4181ffaa4f2100a1071d4ed708"
+        },
+        {
+          "file" : "frames/LRT_00020.tif",
+          "index" : 19,
+          "role" : "extra",
+          "sha256" : "78f0045346cb858cf462f95bfe3c9a2b8b55e998ddb036ca81d0428608f3fc11"
+        },
+        {
+          "file" : "frames/LRT_00039.tif",
+          "index" : 38,
+          "role" : "extra",
+          "sha256" : "6748c5bfd7bbeefdaf8c5d2b5daae28ba05fe1ae0288b918b72d304718cf4672"
+        },
+        {
+          "file" : "frames/LRT_00057.tif",
+          "index" : 56,
+          "role" : "extra",
+          "sha256" : "c331460034aec6045812bfaccb61ae15d87d962d3554b972d4a757fca37d01b4"
+        },
+        {
+          "file" : "frames/LRT_00076.tif",
+          "index" : 75,
+          "role" : "extra",
+          "sha256" : "548816d07b76b669b59a0097376e7e7029878cfbacc92c75ae9873a090c637f1"
+        },
+        {
+          "file" : "frames/LRT_00095.tif",
+          "index" : 94,
+          "role" : "extra",
+          "sha256" : "ac34e4e45d034428846dc85a794b80f1fb2ef11b5b9b950b949729d799720b28"
+        },
+        {
+          "file" : "frames/LRT_00114.tif",
+          "index" : 113,
+          "role" : "extra",
+          "sha256" : "0e267bc13fe81cb159256793e79fb3640ea45974fcf39bd1a8c2f21eaee1d92e"
+        },
+        {
+          "file" : "frames/LRT_00133.tif",
+          "index" : 132,
+          "role" : "extra",
+          "sha256" : "59fc25e7a0548178d77adb8b5c02a377bd7618d89bdf299f53fff45b4e2a2071"
+        },
+        {
+          "file" : "frames/LRT_00151.tif",
+          "index" : 150,
+          "role" : "extra",
+          "sha256" : "099bfb8152aed11c9cea47351fac2d4b7729dc1358cf6ffc108af838f0bd8ca4"
+        },
+        {
+          "file" : "frames/LRT_00170.tif",
+          "index" : 169,
+          "role" : "extra",
+          "sha256" : "76e63350c68a1bf5d710fcd5e6b2d08e65ba106bf3fca0ba4f5177e3ba3b2132"
+        },
+        {
+          "file" : "frames/LRT_00189.tif",
+          "index" : 188,
+          "role" : "extra",
+          "sha256" : "5d0f4c48f847f6940bce64d4b4eb0a551589c84d28dc869ce53029c7e41024c9"
+        },
+        {
+          "file" : "frames/LRT_00208.tif",
+          "index" : 207,
+          "role" : "extra",
+          "sha256" : "796b196c5a9030cf3f03ef534bd96c923189d742384d080e96539a1c339d5d0d"
+        },
+        {
+          "file" : "frames/LRT_00227.tif",
+          "index" : 226,
+          "role" : "extra",
+          "sha256" : "b7ca34db290e21aaecca5d706f15e01798753fd8fb077a50db5cc1c90026b6a3"
+        },
+        {
+          "file" : "frames/LRT_00246.tif",
+          "index" : 245,
+          "role" : "extra",
+          "sha256" : "1f7bb5302827d390b817afc2cef675340f19d785d9e47ded41ed31ccd941f481"
+        },
+        {
+          "file" : "frames/LRT_00264.tif",
+          "index" : 263,
+          "role" : "extra",
+          "sha256" : "9960d7ea3c09c80227c3f6d0bc7ade94398aeff3aeffe494241b12b401a85cfd"
+        },
+        {
+          "file" : "frames/LRT_00283.tif",
+          "index" : 282,
+          "role" : "extra",
+          "sha256" : "5e0de532a2d50b49b3eb72310368538505996fa7e3473347a0bd86e1a7effed8"
+        },
+        {
+          "file" : "frames/LRT_00302.tif",
+          "index" : 301,
+          "role" : "extra",
+          "sha256" : "38e5a3ffdc570c7681f71fe0581456c84e886ad1157702ab9095138f4b372e65"
+        },
+        {
+          "file" : "frames/LRT_00321.tif",
+          "index" : 320,
+          "role" : "extra",
+          "sha256" : "90ae6c0ae29db06bbaacd87d89fa7185708c31f4603019dae97a97ef1ca97066"
+        },
+        {
+          "file" : "frames/LRT_00340.tif",
+          "index" : 339,
+          "role" : "extra",
+          "sha256" : "87e6bf60b62cbaf175bcca491bd28dced85b55223862b06455b4ab1fd2a45a71"
+        },
+        {
+          "file" : "frames/LRT_00358.tif",
+          "index" : 357,
+          "role" : "extra",
+          "sha256" : "60445c622276e3e2ef88f9e9fb74893fa7eefdbe62512c8a54db527ff2750abf"
+        },
+        {
+          "file" : "frames/LRT_00377.tif",
+          "index" : 376,
+          "role" : "extra",
+          "sha256" : "9ab23308302bff0c81a1c84a90362c4bde3607d360f803a1972ed5e30b358f55"
+        },
+        {
+          "file" : "frames/LRT_00396.tif",
+          "index" : 395,
+          "role" : "extra",
+          "sha256" : "83a0d72a32c4fd15dd7025a50036f25cdbd9241c4eee167ee1bc77b2ab6efd2e"
+        },
+        {
+          "file" : "frames/LRT_00415.tif",
+          "index" : 414,
+          "role" : "extra",
+          "sha256" : "bfbe33590669f42d6193766e984aaea13948b59f41a284c719a5ebdbe48d081b"
+        },
+        {
+          "file" : "frames/LRT_00434.tif",
+          "index" : 433,
+          "role" : "extra",
+          "sha256" : "b340e1acd420060237d060095d96d4870b9966d8983e278eda4cb773da1edf34"
+        },
+        {
+          "file" : "frames/LRT_00452.tif",
+          "index" : 451,
+          "role" : "extra",
+          "sha256" : "8fe5b3e1c916a73900073ddb44a048f0015e821719cc8baecc8f6e33bf1d2e94"
+        },
+        {
+          "file" : "frames/LRT_00471.tif",
+          "index" : 470,
+          "role" : "extra",
+          "sha256" : "64f023d55d62d8fd0742bca725bc40f22a90bc88503f1b6d5c8eea41804ba395"
+        },
+        {
+          "file" : "frames/LRT_00490.tif",
+          "index" : 489,
+          "role" : "extra",
+          "sha256" : "b43f720c32e968ecc9fcbe81060620e94f1d2ebfb43ae46fcd85b3802ded6b2f"
+        },
+        {
+          "file" : "frames/LRT_00509.tif",
+          "index" : 508,
+          "role" : "extra",
+          "sha256" : "2e395d0823e38ef212a804dcb9b6a81bcb762ba1383a6bb6540899e20a0e9b0e"
+        },
+        {
+          "file" : "frames/LRT_00528.tif",
+          "index" : 527,
+          "role" : "extra",
+          "sha256" : "0e3b737bdba5d0146ba8e13795b97f82af10107fb3e3a069af713a10b5aebdd9"
+        },
+        {
+          "file" : "frames/LRT_00546.tif",
+          "index" : 545,
+          "role" : "extra",
+          "sha256" : "896faab0b82f8485a88a97cec9486d882049f502107414fff70754f78e868cbb"
+        },
+        {
+          "file" : "frames/LRT_00565.tif",
+          "index" : 564,
+          "role" : "extra",
+          "sha256" : "249daa2b394c09d570e61446e23ac1c0ccebb0a6ad3402fccfaf6c46ad5a689b"
+        },
+        {
+          "file" : "frames/LRT_00584.tif",
+          "index" : 583,
+          "role" : "extra",
+          "sha256" : "f43ba4991dcfc6df821693d1f2cc184cd32e4938015759e52eeb6da19366a2ce"
+        },
+        {
+          "file" : "frames/LRT_00603.tif",
+          "index" : 602,
+          "role" : "extra",
+          "sha256" : "0659e5d397a57f1450f928adc779972c12fd13110bd242b0f6af8352f9a7817b"
+        },
+        {
+          "file" : "frames/LRT_00622.tif",
+          "index" : 621,
+          "role" : "extra",
+          "sha256" : "75d650be3a37f3cba21de3c1def794199e73e5201a068689ca7754a51f2f9e12"
+        },
+        {
+          "file" : "frames/LRT_00640.tif",
+          "index" : 639,
+          "role" : "extra",
+          "sha256" : "b7dd0f3fa7684e315be09e54fee5f132fefecc753db2e7f5ffcbd9cdb4d86652"
+        },
+        {
+          "file" : "frames/LRT_00659.tif",
+          "index" : 658,
+          "role" : "extra",
+          "sha256" : "3dfcea60cfe0307d83c10a36e9843c69036d3326a9c72ce8ed7db295cdc344f0"
+        },
+        {
+          "file" : "frames/LRT_00678.tif",
+          "index" : 677,
+          "role" : "extra",
+          "sha256" : "650de07346edbde7f665dcd35a609f2f2e5269a1232b392a3854e09cc80f014a"
+        },
+        {
+          "file" : "frames/LRT_00697.tif",
+          "index" : 696,
+          "role" : "extra",
+          "sha256" : "292c4ad21166c8116474c8af013a749ba257073b19531ce50d5cfccc59e9f112"
+        },
+        {
+          "file" : "frames/LRT_00716.tif",
+          "index" : 715,
+          "role" : "extra",
+          "sha256" : "315a7902bbcc090c957975a3483d4294e57ce638ee0cbf24852766094862bcef"
+        },
+        {
+          "file" : "frames/LRT_00735.tif",
+          "index" : 734,
+          "role" : "extra",
+          "sha256" : "7e73f0700b26a0d76c07c15eec9ee753d263424e3180c44220788ef6d71f46bf"
+        },
+        {
+          "file" : "frames/LRT_00753.tif",
+          "index" : 752,
+          "role" : "extra",
+          "sha256" : "5d01845caac432b4c2d2d5eba04a926710703d826446822705aca818b7e9f825"
+        },
+        {
+          "file" : "frames/LRT_00772.tif",
+          "index" : 771,
+          "role" : "extra",
+          "sha256" : "aad0cfde321bfbb91fd2fe453a43ad70b2804737e2dd65139d77d078199a9edd"
+        },
+        {
+          "file" : "frames/LRT_00791.tif",
+          "index" : 790,
+          "role" : "extra",
+          "sha256" : "d11c5fbc2215cd83c6121aa26f558efcc366e85200fee01ff2e5f15402126880"
+        },
+        {
+          "file" : "frames/LRT_00810.tif",
+          "index" : 809,
+          "role" : "extra",
+          "sha256" : "9225066075e51dd5ff0308847cbd3737c5a1b4151aef8c43990677cf43f07d34"
+        },
+        {
+          "file" : "frames/LRT_00829.tif",
+          "index" : 828,
+          "role" : "extra",
+          "sha256" : "85ecda5b8a9a537892862e38a5f794d73bed642a674bd0c9636f7d85d32815d1"
+        },
+        {
+          "file" : "frames/LRT_00847.tif",
+          "index" : 846,
+          "role" : "extra",
+          "sha256" : "a239bec0c925afa4c7505a33cb6b4ebaa06fd19b6af3dae0d91acd2f213d5ca7"
+        },
+        {
+          "file" : "frames/LRT_00866.tif",
+          "index" : 865,
+          "role" : "extra",
+          "sha256" : "209d4b832ec475069dcffd28ca3725d31be2393773902eea531c8b75ffad85c7"
+        },
+        {
+          "file" : "frames/LRT_00885.tif",
+          "index" : 884,
+          "role" : "extra",
+          "sha256" : "4d967cbf4e4b7c351882d0ab54c03d0c45b5a7d0ecd5e44c451700348f9d22b7"
+        }
+      ],
+      "id" : "p0-03_21_2026-m1x-1",
+      "kind" : "stationary",
+      "masks" : [
+        {
+          "applies_to" : "all",
+          "file" : "masks/horizon.tiff",
+          "sha256" : "613bcb8e7211132aa39eafc14f6ab07cad443d16e276161ffad24d7e00b540de"
+        }
+      ],
+      "path" : "corpus/stationary/p0-03_21_2026-m1x-1",
+      "precision" : "exact",
+      "reduced_frames" : [
+        {
+          "file" : "frames-reduced/LRT_00001.tif",
+          "sha256" : "2ffe0689e322d38e21268c2b530c731682e73230108d3e11617bb213fa4159aa"
+        },
+        {
+          "file" : "frames-reduced/LRT_00020.tif",
+          "sha256" : "7318ce558466027454e89d84edc806023348c68b1d379050568ffa2c8289ee5d"
+        },
+        {
+          "file" : "frames-reduced/LRT_00039.tif",
+          "sha256" : "4d5f8af57af2a15c51f12cbafca3fe00f0c43b397f569039513e57cd07ad9697"
+        },
+        {
+          "file" : "frames-reduced/LRT_00057.tif",
+          "sha256" : "08c6d395e2bbfca1f60c5d8827c14197878cf5a5b5cd7d3cbca1cee18e6036a0"
+        },
+        {
+          "file" : "frames-reduced/LRT_00076.tif",
+          "sha256" : "9094a75d9ec2c80c35604a95fc3efd9822f7af060a463a101e0781a7a3432f24"
+        },
+        {
+          "file" : "frames-reduced/LRT_00095.tif",
+          "sha256" : "e2b93cf11d1d11d8058f884ff4c15a2b130cc839a13527fbb0de6f2568641048"
+        },
+        {
+          "file" : "frames-reduced/LRT_00114.tif",
+          "sha256" : "4e5670c37f1d5c8c4a75a4d903165126d5466bea522e6ee073633c33866e9404"
+        },
+        {
+          "file" : "frames-reduced/LRT_00133.tif",
+          "sha256" : "3a103fd658b0e327d0d9d74792d3b27f61b56d627260b94b11bd3158776b5d50"
+        },
+        {
+          "file" : "frames-reduced/LRT_00151.tif",
+          "sha256" : "406e644c486f6858e25df8f69b97ad2eb00211281680b4ef38b5fde17c89de78"
+        },
+        {
+          "file" : "frames-reduced/LRT_00170.tif",
+          "sha256" : "e63e2165fe48e5ac322f8460234012b63329234f05e91feee01141fb4332db58"
+        },
+        {
+          "file" : "frames-reduced/LRT_00189.tif",
+          "sha256" : "14ba6349c9838537edaf18d3e17207f26ed833f74b32f421b15462459e689eea"
+        },
+        {
+          "file" : "frames-reduced/LRT_00208.tif",
+          "sha256" : "f6a9ac0bc876d848591e89d9684e0921e2883c301356e7d29b322f4566d9c5e3"
+        },
+        {
+          "file" : "frames-reduced/LRT_00227.tif",
+          "sha256" : "e06666642ce917faa184e2ee411a8db5a078a80b99c7e9519bcf774eda96ebf2"
+        },
+        {
+          "file" : "frames-reduced/LRT_00246.tif",
+          "sha256" : "70fdbe4b1ef74ab0913877a69000f1ed5cf99289796633fc72b740c0705e32bc"
+        },
+        {
+          "file" : "frames-reduced/LRT_00264.tif",
+          "sha256" : "b2b1a03ea484dab04ebb1daab9b2defb67b1c7ee71082f960d8158ac04653461"
+        },
+        {
+          "file" : "frames-reduced/LRT_00283.tif",
+          "sha256" : "9c04f7906578ff29558a2fe807dc7bb2b5d155c5ff470d6c9ed33ffadd8a1d61"
+        },
+        {
+          "file" : "frames-reduced/LRT_00302.tif",
+          "sha256" : "b5b2c461627bf2201127c8a867a2ac605f671b534370e5618168a5134c881331"
+        },
+        {
+          "file" : "frames-reduced/LRT_00321.tif",
+          "sha256" : "844eb8bc8a51ac1d405e0e224b3df049e7ba1e84ad72b66806d1835fa9a36491"
+        },
+        {
+          "file" : "frames-reduced/LRT_00340.tif",
+          "sha256" : "85818226266f15bb7aa992769638334c5880d4eb5f2930d5ce4818910f632384"
+        },
+        {
+          "file" : "frames-reduced/LRT_00358.tif",
+          "sha256" : "2ddab3c00f83f1c0be8c1849adf876384a4b38f1343f132228e933d15007a7c6"
+        },
+        {
+          "file" : "frames-reduced/LRT_00377.tif",
+          "sha256" : "ff22c9e0ea4376666df7febf90ee3a0b0bd13f3b51f4858432d310661ed11df4"
+        },
+        {
+          "file" : "frames-reduced/LRT_00396.tif",
+          "sha256" : "f19ddfd01ce83e10dae9e5d44db2b5ade03e3b30cff4820ca533f8c39ce2751f"
+        },
+        {
+          "file" : "frames-reduced/LRT_00415.tif",
+          "sha256" : "52c499fce4531a1a9987c0e15a7da6f7b679aaaab5c883b0a772446cc3516895"
+        },
+        {
+          "file" : "frames-reduced/LRT_00434.tif",
+          "sha256" : "9fc870c1f5f5a47c4a2883dfd799277ee087f37d68783614773d3b57e5989598"
+        },
+        {
+          "file" : "frames-reduced/LRT_00452.tif",
+          "sha256" : "dc1dc27927f8c2ed703b1c08688eaf28b124f5544be236a0349b4075258578a8"
+        },
+        {
+          "file" : "frames-reduced/LRT_00471.tif",
+          "sha256" : "4e099703dc37632987bf9701cad61b3bd37c955f403a1543d116a29caee9c6ba"
+        },
+        {
+          "file" : "frames-reduced/LRT_00490.tif",
+          "sha256" : "c8f800cd7eb46c3df9b4529d0e146c84ab4c8fcdcb2f66dcc3ad0d28a5d8e2dd"
+        },
+        {
+          "file" : "frames-reduced/LRT_00509.tif",
+          "sha256" : "9cb1a58737574365f82b9aeb7658cf17231c08ee6f7d35252c42e3de455bf105"
+        },
+        {
+          "file" : "frames-reduced/LRT_00528.tif",
+          "sha256" : "11dd70b472ea7db10a8334749b61598fe40915babe87042fe25efa71f78095e1"
+        },
+        {
+          "file" : "frames-reduced/LRT_00546.tif",
+          "sha256" : "4a1cdddf39ad9c5fd0bb1428eee3f1b7a7774bef85e1984f902074ba3e79fb8c"
+        },
+        {
+          "file" : "frames-reduced/LRT_00565.tif",
+          "sha256" : "43e4160634ba6f9c4bffeea118654edea95d74a8edc3052e118c25d06fed30c9"
+        },
+        {
+          "file" : "frames-reduced/LRT_00584.tif",
+          "sha256" : "277bc1ca0f7c9f7855b99ee3283f349723e2b45416368acbb5d3f64da2f35224"
+        },
+        {
+          "file" : "frames-reduced/LRT_00603.tif",
+          "sha256" : "ac7a10839c1510709c72aa6aeb6883867b5d5c37ac58d44fc9ffa64dd98b563a"
+        },
+        {
+          "file" : "frames-reduced/LRT_00622.tif",
+          "sha256" : "79fe10447a1b6af363968d4e7a662a8c75e4f81e640a8da7d4c69473e94e569b"
+        },
+        {
+          "file" : "frames-reduced/LRT_00640.tif",
+          "sha256" : "9428052b3d882acf0d0663f2cc6b66559c5739106254467243fa24c0b77878c1"
+        },
+        {
+          "file" : "frames-reduced/LRT_00659.tif",
+          "sha256" : "ac3aa8cc1036632697ca5e863703cc2b3bbe2cccd83785f5d163792ee368c003"
+        },
+        {
+          "file" : "frames-reduced/LRT_00678.tif",
+          "sha256" : "724135ae0d6624141da7e1a635760e383e1376e05d5deb96e4073f2e97af34c7"
+        },
+        {
+          "file" : "frames-reduced/LRT_00697.tif",
+          "sha256" : "67a17f430481aaf7c6a35c01db4e86f9824bc6a31a9ca1a595b2e56944372c25"
+        },
+        {
+          "file" : "frames-reduced/LRT_00716.tif",
+          "sha256" : "fc04bb1b6af1b3e67845a0434c9788074d7dfd2e25344acbb78545dca19d46ff"
+        },
+        {
+          "file" : "frames-reduced/LRT_00735.tif",
+          "sha256" : "b6343975358cd83c95415de342ede36f13effca671bace408d10707c4168bad9"
+        },
+        {
+          "file" : "frames-reduced/LRT_00753.tif",
+          "sha256" : "0df178dceba7f88227047a465b936a1422d15862e7171e7bd5da652fcfbdc82a"
+        },
+        {
+          "file" : "frames-reduced/LRT_00772.tif",
+          "sha256" : "1c0a03f1d867957eb210e20c0d737a9a73a90ee4e9cd0bd1fb95141df818f82a"
+        },
+        {
+          "file" : "frames-reduced/LRT_00791.tif",
+          "sha256" : "5d749f98519872b76eed363ac814217adefb8e12805b852ab32bec512e5ade1f"
+        },
+        {
+          "file" : "frames-reduced/LRT_00810.tif",
+          "sha256" : "f54f1a899ef3491a351e312319d310e4d3afc82f7988124f101ab1b801a55f40"
+        },
+        {
+          "file" : "frames-reduced/LRT_00829.tif",
+          "sha256" : "b95746ae119c8172d7eefa9d53afbdf86746318ddd1ca44b805e251ae2aa0ec3"
+        },
+        {
+          "file" : "frames-reduced/LRT_00847.tif",
+          "sha256" : "736f69c1484a0de444966d4ba2fa869fd766f4d9ba913a8d8d83ba1bd7289335"
+        },
+        {
+          "file" : "frames-reduced/LRT_00866.tif",
+          "sha256" : "c7dbb37a833500fcde8d5b3283712a512706c229ee1ce70fb52ef1f1a0436061"
+        },
+        {
+          "file" : "frames-reduced/LRT_00885.tif",
+          "sha256" : "159c83a4bbbacf3f3e279761f0e20ee43acb40b73149f282d650be48278bf73f"
+        }
+      ],
+      "scene_group" : "03_21_2026-m1x-1",
+      "split" : "holdout",
+      "tags" : [
+
+      ]
+    },
+    {
       "bit_depth" : 8,
       "format" : "jpg",
       "frames" : [

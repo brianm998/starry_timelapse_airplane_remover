@@ -1,6 +1,6 @@
 {
   "input_mode": "reduced",
-  "manifest_sha256": "e3e0e2fd8d8181321e7bd97c1a7eb691da7d20e24f4c208d874532589483e836",
+  "manifest_sha256": "4852bcb3013f8bb2c5bb87c3b80bd71177b6e44d0c76e0dcb31a83d36ef6c914",
   "sample_tolerances": {
     "ground_leak_pct": 1.0,
     "mean_error_pct": 0.5,
@@ -402,15 +402,15 @@
           "samples": 1
         },
         "stationary/per-frame/exact": {
-          "frames": 52,
+          "frames": 100,
           "metrics": {
-            "columns_off_pct": 21.168836805555557,
-            "mean_error_pct": 0.6131897709794202,
-            "p95_error_pct": 2.027572299270267,
-            "signed_mean_pct": 0.5033106829125159,
-            "sky_iou": 0.9928043012388678
+            "columns_off_pct": 18.034016927083336,
+            "mean_error_pct": 0.526428922201579,
+            "p95_error_pct": 1.9549240161193668,
+            "signed_mean_pct": 0.315224711403137,
+            "sky_iou": 0.9937697054150568
           },
-          "samples": 3
+          "samples": 4
         },
         "stationary/temporal/approximate": {
           "frames": 41,
@@ -421,20 +421,20 @@
           "samples": 1
         },
         "stationary/temporal/exact": {
-          "frames": 52,
+          "frames": 100,
           "metrics": {
-            "columns_off_pct": 3.8020833333333335,
-            "mean_error_pct": 0.21624205544827843,
-            "p95_error_pct": 1.6707825716022002,
-            "signed_mean_pct": 0.1507167264426755,
-            "sky_iou": 0.997344382923302
+            "columns_off_pct": 2.8515625,
+            "mean_error_pct": 0.1630571926278755,
+            "p95_error_pct": 1.263503595368317,
+            "signed_mean_pct": 0.11391319587367328,
+            "sky_iou": 0.9979973169034448
           },
-          "samples": 3
+          "samples": 4
         }
       }
     }
   },
-  "star_sha": "47d0fc86aafe9c0bc52182078a0fa61a627c81c3-dirty",
+  "star_sha": "b322e17816d02b8c1150dbb976231f5bcf54b85b-dirty",
   "tolerances": {
     "columns_off_pct": null,
     "ground_leak_pct": 0.2,
