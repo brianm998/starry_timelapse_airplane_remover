@@ -702,6 +702,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     needs: linux
+    if: ${{ !cancelled() && needs.linux.result == 'success' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -752,12 +753,13 @@ jobs:
             exit 1
           fi
 
-  # Runs after `macos` (no `if:`), so it is skipped wherever that job is; it leaves the retiring macos-14 image too.
+  # Runs only when `macos` succeeded, so it is skipped wherever that job is; it leaves the retiring macos-14 image too.
   macos-e2e:
     name: macOS end-to-end (installed .pkg)
     runs-on: macos-15
     timeout-minutes: 20
     needs: macos
+    if: ${{ !cancelled() && needs.macos.result == 'success' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

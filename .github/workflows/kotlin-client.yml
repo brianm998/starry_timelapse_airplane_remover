@@ -723,6 +723,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 20
     needs: windows-package
+    if: ${{ !cancelled() && needs.windows-package.result == 'success' }}
     defaults:
       run:
         shell: bash
@@ -778,6 +779,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     needs: linux-package
+    if: ${{ !cancelled() && needs.linux-package.result == 'success' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -817,6 +819,7 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+  # Runs for releases only, as `macos-signed` does; macos-nightly.yml covers the other days.
   macos-e2e:
     name: macOS end-to-end (installed app)
     # macos-15, not the installer build's xcode-27: daemon/Package.swift declares

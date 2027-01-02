@@ -185,6 +185,9 @@ jobs:
       - name: macOS nightly runs the same commands as the jobs it copies
         run: python3 .github/scripts/test_macos_nightly.py
 
+      - name: No job is skipped only because a release job was (its own tests)
+        run: python3 .github/scripts/test_skipped_jobs.py
+
       - name: The workflows agents may start (their own tests), and cli.yml calls windows.yml
         run: python3 .github/scripts/test_agent_workflows.py
 
