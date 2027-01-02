@@ -3,6 +3,7 @@
  bands simulated from the painted mask (`BandFit.makeBands`), so every painted sample is scored.
 */
 
+import Foundation
 import StarCore
 
 extension CorpusEvaluator {
