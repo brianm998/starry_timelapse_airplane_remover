@@ -140,7 +140,7 @@ names (they are matched before a user upload's are replaced), or nothing is move
 writes no file and works as above; a newer decision without `frames` removes an older one's file.
 
 corpus-eval scores each frame by its mask's precision, else its sample's. A sample with both gives one row per
-precision on the `per-frame`, `band-guided` and `first-fit` paths: the sample's precision keeps the path, the other
+precision on the `per-frame`, `band-guided`, `band-simulated` and `first-fit` paths: the sample's precision keeps the path, the other
 gets a suffix (`per-frame/exact`). The category is built from the plain path (`moving/per-frame/exact`), so both rows
 join the usual categories and overlay folders. Exact and approximate metrics have different keys, so they are never
 one row. corpus-tune counts such a sample once, at the frame-weighted mean of its two costs.
@@ -152,8 +152,16 @@ Samples whose `submission.json` carries a `combined-band` interaction record als
 (`BandFit.currentBandFit`, a reproduction of `computeCombinedHorizonInBand`) and scores the line against the frame's
 corrected mask. Samples without such a record (older ones, or `automatic` records only) get no row. Refine-stroke
 floors and ceilings are not recorded, so only the band-driven fit is scored. The gate and baseline treat the rows like
-any other category; nightly clusters their failures as `band-*` modes. The first `update_baseline.sh` run after this
-lands adds the category to `baseline.json`; until then it shows as `new` and passes.
+any other category; nightly clusters their failures as `band-*` modes.
+
+Only a few samples have a recorded band, so every painted sample also gets a `band-simulated` row (category
+`<kind>/band-simulated/<precision>`): the same band fit on two bands made from the frame's corrected mask
+(`BandFit.makeBands`), `follow±250` (around the painted line, averaged over 1200 px) and `straight±400` (around its
+median row). The radii are for a 5304 row frame and scale with the height. A column without ground is unpainted, and a
+frame without any ground is skipped. A moving sample is scored on every masked frame, a stationary one on the frames
+whose role is `masked` only, and the sample's metrics are the mean over frames and bands. `--masks-dir` runs skip
+the path. Nightly treats its failures as the same `band-*` modes, listing a sample that fails both band paths once,
+with the worse row.
 
 ## The first-fit row
 

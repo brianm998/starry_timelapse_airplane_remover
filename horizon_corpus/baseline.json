@@ -11,6 +11,17 @@
   "splits": {
     "dev": {
       "aggregates": {
+        "moving/band-simulated/exact": {
+          "frames": 38,
+          "metrics": {
+            "columns_off_pct": 12.308924278846154,
+            "mean_error_pct": 0.374772345551288,
+            "p95_error_pct": 1.9898015915948406,
+            "signed_mean_pct": -0.22035647565875677,
+            "sky_iou": 0.9953414621234788
+          },
+          "samples": 4
+        },
         "moving/per-frame/exact": {
           "frames": 38,
           "metrics": {
@@ -32,6 +43,25 @@
             "sky_iou": 0.9978945690041143
           },
           "samples": 2
+        },
+        "stationary/band-simulated/approximate": {
+          "frames": 4,
+          "metrics": {
+            "ground_leak_pct": 0.7864143938602391,
+            "sky_miss_pct": 0.12862512528623965
+          },
+          "samples": 4
+        },
+        "stationary/band-simulated/exact": {
+          "frames": 6,
+          "metrics": {
+            "columns_off_pct": 8.908854166666666,
+            "mean_error_pct": 0.2522130960807609,
+            "p95_error_pct": 1.5641900628561765,
+            "signed_mean_pct": 0.004507628796174922,
+            "sky_iou": 0.9970698524966545
+          },
+          "samples": 6
         },
         "stationary/first-fit/exact": {
           "frames": 2,
@@ -97,6 +127,18 @@
           "path": "band-guided"
         },
         {
+          "category": "stationary/band-simulated/exact",
+          "id": "79a13e978e91cd05",
+          "metrics": {
+            "columns_off_pct": 10.859375,
+            "mean_error_pct": 0.27537143191389796,
+            "p95_error_pct": 2.0589611605053815,
+            "signed_mean_pct": 0.08752047262517548,
+            "sky_iou": 0.9968952757208321
+          },
+          "path": "band-simulated"
+        },
+        {
           "category": "stationary/first-fit/exact",
           "id": "79a13e978e91cd05",
           "metrics": {
@@ -145,6 +187,18 @@
           "path": "band-guided"
         },
         {
+          "category": "stationary/band-simulated/exact",
+          "id": "b5e3cf127c058991",
+          "metrics": {
+            "columns_off_pct": 10.90625,
+            "mean_error_pct": 0.27404802292934016,
+            "p95_error_pct": 2.0589611605053815,
+            "signed_mean_pct": 0.0894434370613009,
+            "sky_iou": 0.9969098660341578
+          },
+          "path": "band-simulated"
+        },
+        {
           "category": "stationary/first-fit/exact",
           "id": "b5e3cf127c058991",
           "metrics": {
@@ -181,6 +235,15 @@
           "path": "temporal"
         },
         {
+          "category": "stationary/band-simulated/approximate",
+          "id": "p0-01_18_2026-m1x-1",
+          "metrics": {
+            "ground_leak_pct": 1.9401117817193847,
+            "sky_miss_pct": 0.09573514309718253
+          },
+          "path": "band-simulated"
+        },
+        {
           "category": "stationary/per-frame/approximate",
           "id": "p0-01_18_2026-m1x-1",
           "metrics": {
@@ -199,6 +262,18 @@
           "path": "temporal"
         },
         {
+          "category": "moving/band-simulated/exact",
+          "id": "p0-03_01_2025-a9-1",
+          "metrics": {
+            "columns_off_pct": 11.25,
+            "mean_error_pct": 0.34109089310829815,
+            "p95_error_pct": 1.9905453977183933,
+            "signed_mean_pct": -0.08154594467885606,
+            "sky_iou": 0.9958262316198163
+          },
+          "path": "band-simulated"
+        },
+        {
           "category": "moving/per-frame/exact",
           "id": "p0-03_01_2025-a9-1",
           "metrics": {
@@ -211,6 +286,18 @@
           "path": "per-frame"
         },
         {
+          "category": "moving/band-simulated/exact",
+          "id": "p0-05_16_2026-a9-3",
+          "metrics": {
+            "columns_off_pct": 17.4796875,
+            "mean_error_pct": 0.4855404653070792,
+            "p95_error_pct": 2.4777308954524147,
+            "signed_mean_pct": -0.20496146858884207,
+            "sky_iou": 0.9936425766964652
+          },
+          "path": "band-simulated"
+        },
+        {
           "category": "moving/per-frame/exact",
           "id": "p0-05_16_2026-a9-3",
           "metrics": {
@@ -221,6 +308,15 @@
             "sky_iou": 0.9901651176373584
           },
           "path": "per-frame"
+        },
+        {
+          "category": "stationary/band-simulated/approximate",
+          "id": "p0-05_29_2022-a7sii-3",
+          "metrics": {
+            "ground_leak_pct": 0.10008397922054203,
+            "sky_miss_pct": 0.004829657778499245
+          },
+          "path": "band-simulated"
         },
         {
           "category": "stationary/per-frame/approximate",
@@ -239,6 +335,18 @@
             "sky_miss_pct": 0.16522412582715076
           },
           "path": "temporal"
+        },
+        {
+          "category": "stationary/band-simulated/exact",
+          "id": "p0-06_27_2022-a7riii-1",
+          "metrics": {
+            "columns_off_pct": 6.59375,
+            "mean_error_pct": 0.23796274601686973,
+            "p95_error_pct": 1.5698219306466727,
+            "signed_mean_pct": 0.15983774601686973,
+            "sky_iou": 0.9968467801764654
+          },
+          "path": "band-simulated"
         },
         {
           "category": "stationary/per-frame/exact",
@@ -265,6 +373,15 @@
           "path": "temporal"
         },
         {
+          "category": "stationary/band-simulated/approximate",
+          "id": "p0-08_12_2023-a7riiia-3",
+          "metrics": {
+            "ground_leak_pct": 1.0135612389885944,
+            "sky_miss_pct": 0.3572741142581558
+          },
+          "path": "band-simulated"
+        },
+        {
           "category": "stationary/per-frame/approximate",
           "id": "p0-08_12_2023-a7riiia-3",
           "metrics": {
@@ -281,6 +398,18 @@
             "sky_miss_pct": 0.17704757223073517
           },
           "path": "temporal"
+        },
+        {
+          "category": "stationary/band-simulated/exact",
+          "id": "p0-08_15_2026-a7riii-1-aurora",
+          "metrics": {
+            "columns_off_pct": 0.546875,
+            "mean_error_pct": 0.05935156982193064,
+            "p95_error_pct": 0.44517338331771317,
+            "signed_mean_pct": -0.024440604498594188,
+            "sky_iou": 0.9993076323074856
+          },
+          "path": "band-simulated"
         },
         {
           "category": "stationary/per-frame/exact",
@@ -307,6 +436,18 @@
           "path": "temporal"
         },
         {
+          "category": "stationary/band-simulated/exact",
+          "id": "p0-09_16_2023-a7sii-1",
+          "metrics": {
+            "columns_off_pct": 24.546875,
+            "mean_error_pct": 0.6328819606925596,
+            "p95_error_pct": 3.065044454843238,
+            "signed_mean_pct": -0.268469232569022,
+            "sky_iou": 0.9928611805493912
+          },
+          "path": "band-simulated"
+        },
+        {
           "category": "stationary/per-frame/exact",
           "id": "p0-09_16_2023-a7sii-1",
           "metrics": {
@@ -331,6 +472,18 @@
           "path": "temporal"
         },
         {
+          "category": "moving/band-simulated/exact",
+          "id": "p0-10_17_2026-a9-1",
+          "metrics": {
+            "columns_off_pct": 1.296875,
+            "mean_error_pct": 0.0563955305516487,
+            "p95_error_pct": 0.3984997655883731,
+            "signed_mean_pct": -0.03107907485544616,
+            "sky_iou": 0.9993260163501841
+          },
+          "path": "band-simulated"
+        },
+        {
           "category": "moving/per-frame/exact",
           "id": "p0-10_17_2026-a9-1",
           "metrics": {
@@ -341,6 +494,18 @@
             "sky_iou": 0.9989884180208469
           },
           "path": "per-frame"
+        },
+        {
+          "category": "stationary/band-simulated/exact",
+          "id": "p0-10_17_2026-fx3-1",
+          "metrics": {
+            "columns_off_pct": 0,
+            "mean_error_pct": 0.03366284510996724,
+            "p95_error_pct": 0.18717828731867103,
+            "signed_mean_pct": -0.01684604585868039,
+            "sky_iou": 0.9995983801915946
+          },
+          "path": "band-simulated"
         },
         {
           "category": "stationary/per-frame/exact",
@@ -367,6 +532,18 @@
           "path": "temporal"
         },
         {
+          "category": "moving/band-simulated/exact",
+          "id": "p0-11_30_2024-a9-1",
+          "metrics": {
+            "columns_off_pct": 19.209134615384617,
+            "mean_error_pct": 0.6160624932381261,
+            "p95_error_pct": 3.0924303076201807,
+            "signed_mean_pct": -0.5638394145118828,
+            "sky_iou": 0.9925710238274494
+          },
+          "path": "band-simulated"
+        },
+        {
           "category": "moving/per-frame/exact",
           "id": "p0-11_30_2024-a9-1",
           "metrics": {
@@ -377,6 +554,15 @@
             "sky_iou": 0.9947200193637828
           },
           "path": "per-frame"
+        },
+        {
+          "category": "stationary/band-simulated/approximate",
+          "id": "p0-11_30_2024-fx3-1",
+          "metrics": {
+            "ground_leak_pct": 0.09190057551243522,
+            "sky_miss_pct": 0.05666158601112101
+          },
+          "path": "band-simulated"
         },
         {
           "category": "stationary/per-frame/approximate",
@@ -400,6 +586,25 @@
     },
     "holdout": {
       "aggregates": {
+        "moving/band-simulated/approximate": {
+          "frames": 13,
+          "metrics": {
+            "ground_leak_pct": 1.5642068184870165e-05,
+            "sky_miss_pct": 0.17943330558091908
+          },
+          "samples": 1
+        },
+        "moving/band-simulated/exact": {
+          "frames": 22,
+          "metrics": {
+            "columns_off_pct": 14.244123931623932,
+            "mean_error_pct": 0.34656115513842306,
+            "p95_error_pct": 2.0484971610147418,
+            "signed_mean_pct": -0.014403386095984502,
+            "sky_iou": 0.9959702688827895
+          },
+          "samples": 2
+        },
         "moving/per-frame/approximate": {
           "frames": 13,
           "metrics": {
@@ -429,6 +634,25 @@
             "sky_iou": 0.9993335791817397
           },
           "samples": 1
+        },
+        "stationary/band-simulated/approximate": {
+          "frames": 1,
+          "metrics": {
+            "ground_leak_pct": 0,
+            "sky_miss_pct": 0.05819792779519673
+          },
+          "samples": 1
+        },
+        "stationary/band-simulated/exact": {
+          "frames": 50,
+          "metrics": {
+            "columns_off_pct": 11.830620659722221,
+            "mean_error_pct": 0.4580335077901993,
+            "p95_error_pct": 1.7447266262380667,
+            "signed_mean_pct": -0.32875557966481955,
+            "sky_iou": 0.994284758037534
+          },
+          "samples": 3
         },
         "stationary/first-fit/exact": {
           "frames": 1,
@@ -482,7 +706,7 @@
       }
     }
   },
-  "star_sha": "375decc269e38a53869ebe476ca93bd5be0a99ac",
+  "star_sha": "b0b09feea923de2128f31402bfaa31ec46016ae4-dirty",
   "tolerances": {
     "columns_off_pct": null,
     "ground_leak_pct": 0.2,

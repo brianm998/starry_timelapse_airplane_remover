@@ -8,11 +8,14 @@
  band-guided  a sample's `combined-band` interaction records: the painter's band fit
               (`BandFit.currentBandFit`) handed the recorded band.tif, scored against the frame's
               corrected mask.  Samples without such a record have no row.
+band-simulated  the same band fit on two bands made from the painted mask (`follow±250`,
+              `straight±400`): every masked frame of a moving sample, the `masked`-role frames of a
+              stationary one (CorpusSimulatedBand.swift).
  Guided-by-reference detection is not evaluated: the corpus mask would be its own reference.
  Refine-stroke floors and ceilings are not recorded, so only the band-driven fit is scored.
 
  A frame is scored by its mask's precision, else its sample's.  A sample whose masks differ has one row
- per precision on the per-frame, band-guided and first-fit paths: the sample's own precision keeps the
+ per precision on the per-frame, band-guided, band-simulated and first-fit paths: the sample's own precision keeps the
  path, another gets a suffix (`per-frame/exact`).  The category is built from the plain path.
 
  A sample's score on a path is the mean over its frames; a category's aggregate
@@ -244,7 +247,8 @@ struct CorpusEvaluator: Sendable {
     var jobs = 4
     /// When set, the per-frame detection is read from `<masksDir>/<sample id>/<frame stem>.png`
     /// (white = sky) instead of run.  A missing mask fails the run.  The temporal path is skipped:
-    /// it needs a line from the sample's median, which a per-frame mask does not give.
+    /// it needs a line from the sample's median, which a per-frame mask does not give.  So is
+    /// band-simulated, which would run the shipped band fit.
     var masksDir: String?
     /// When set, the shipped detector's per-frame masks of dev samples are written to
     /// `<dumpMasksDir>/<sample id>/<frame stem>.png` (never for holdout), for offline research.
@@ -262,13 +266,13 @@ struct CorpusEvaluator: Sendable {
     }
 
     /// A masked frame: its mask and the precision it is scored by.
-    private struct Work: Sendable {
+    struct Work: Sendable {
         let frame: CorpusFrame
         let mask: String
         let precision: Precision
     }
 
-    private struct FrameResult: Sendable {
+    struct FrameResult: Sendable {
         let precision: Precision
         let order: Int
         let name: String
@@ -277,24 +281,24 @@ struct CorpusEvaluator: Sendable {
         let overlay: Overlay?
     }
 
-    private func inputPath(_ frame: CorpusFrame) -> (path: String, reduced: Bool) {
+    func inputPath(_ frame: CorpusFrame) -> (path: String, reduced: Bool) {
         if !full, let r = frame.reducedPath { return (r, true) }
         return (frame.path, false)
     }
 
-    private func loadImage(_ path: String) throws -> PixelatedImage {
+    func loadImage(_ path: String) throws -> PixelatedImage {
         guard let image = PixelatedImage(filename: path) else {
             throw CorpusError("Cannot read image \(path)")
         }
         return image
     }
 
-    private func loadMask(_ path: String) throws -> SkyMask {
+    func loadMask(_ path: String) throws -> SkyMask {
         try SkyMask(image: loadImage(path))
     }
 
     /// `mask` at the input's size.  A mask of another shape is broken data, not something to stretch.
-    private func fit(_ mask: SkyMask, width: Int, height: Int, maskPath: String) throws -> SkyMask {
+    func fit(_ mask: SkyMask, width: Int, height: Int, maskPath: String) throws -> SkyMask {
         let a = Double(mask.width) / Double(mask.height)
         let b = Double(width) / Double(height)
         guard abs(a - b) / b < 0.01 else {
@@ -305,7 +309,7 @@ struct CorpusEvaluator: Sendable {
     }
 
     /// `body` over `items`, `jobs` at a time, results in item order.
-    private func concurrently<T: Sendable, R: Sendable>(
+    func concurrently<T: Sendable, R: Sendable>(
         _ items: [T], _ body: @escaping @Sendable (Int, T) async throws -> R
     ) async throws -> [R] {
         try await withThrowingTaskGroup(of: (Int, R).self) { group in
@@ -371,11 +375,14 @@ struct CorpusEvaluator: Sendable {
             out.append(try await temporal(s, maskPath: work[0].mask, work[0].precision, keepOverlay))
         }
         out += try await bandGuided(s, work, precision, keepOverlay)
+        if masksDir == nil {
+            out += try await bandSimulated(s, work, precision, keepOverlay)
+        }
         out += try await firstFit(s, work, precision, keepOverlay)
         return out
     }
 
-    /// Only the per-frame rows of `s` (one per precision of its masks): no temporal or band-guided
+    /// Only the per-frame rows of `s` (one per precision of its masks): no temporal or band
     /// path, no overlay.  `corpus-tune` scores candidate parameters with it.
     func evaluatePerFrame(_ s: CorpusSample) async throws -> [EvalSampleRow] {
         let (precision, work) = try prepare(s)
@@ -393,7 +400,7 @@ struct CorpusEvaluator: Sendable {
 
     /// One row per precision among `results`.  When the sample's masked frames differ, a precision
     /// other than the sample's has it appended to the path.
-    private func rows(_ s: CorpusSample, path: String, _ results: [FrameResult], _ work: [Work],
+    func rows(_ s: CorpusSample, path: String, _ results: [FrameResult], _ work: [Work],
                       _ precision: Precision) -> [Evaluated] {
         let mixed = Set(work.map(\.precision)).count > 1
         let groups = Dictionary(grouping: results, by: \.precision)
@@ -508,13 +515,7 @@ struct CorpusEvaluator: Sendable {
                     bottom[x] = Int32(y)
                 }
             }
-            let line = try await detectors.bandGuided(image, top, bottom)
-            guard line.count == image.width, line.contains(where: { $0 >= 0 }) else {
-                throw CorpusError("Corpus sample \(s.id): the band-guided line of \(input.path) is "
-                                    + "\(line.count) columns or has no ground")
-            }
-            let detected = SkyMask(rows: line.map { $0 < 0 ? image.height : Int($0) },
-                                   height: image.height)
+            let detected = try await bandLine(s, image: image, path: input.path, top: top, bottom: bottom)
             let overlay = keepOverlay
                 ? try Overlay(image: image, painted: painted.horizonRows(),
                               detected: detected.horizonRows(), sourceHeight: image.height)
@@ -701,7 +702,7 @@ struct CorpusEvaluator: Sendable {
             "- manifest sha256: `\(r.manifestSHA256)`",
             "- input: \(r.inputMode); split: \(r.requestedSplit)" + (r.only.map { "; only: \($0)" } ?? ""),
         ]
-        if let method = r.method { lines.append("- method: \(method) (temporal path skipped)") }
+        if let method = r.method { lines.append("- method: \(method) (temporal and band-simulated paths skipped)") }
         func cell(_ m: Metrics) -> String {
             m.keys.sorted().map { "\($0)=" + String(format: "%.3f", m[$0]!) }.joined(separator: " ")
         }
