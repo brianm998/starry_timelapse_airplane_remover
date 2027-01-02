@@ -1,6 +1,6 @@
 {
   "input_mode": "reduced",
-  "manifest_sha256": "6ce4e03b4d88064b7e957170b12b32600b29a6a690fec4ff073dd7d8f79028dc",
+  "manifest_sha256": "6f4f3cf40f177a425f38d77fceb078c1d0524f8cb2776ad80a9dbbf49b55211f",
   "sample_tolerances": {
     "ground_leak_pct": 1.0,
     "mean_error_pct": 0.5,
@@ -23,26 +23,26 @@
           "samples": 4
         },
         "stationary/band-guided/exact": {
-          "frames": 2,
+          "frames": 1,
           "metrics": {
-            "columns_off_pct": 6.5625,
-            "mean_error_pct": 0.1864690570893776,
+            "columns_off_pct": 6.53125,
+            "mean_error_pct": 0.18711979410388394,
             "p95_error_pct": 1.6846045858680394,
-            "signed_mean_pct": -0.01090167290594291,
-            "sky_iou": 0.9978945690041143
+            "signed_mean_pct": -0.011669396350023398,
+            "sky_iou": 0.9978873388262084
           },
-          "samples": 2
+          "samples": 1
         },
         "stationary/first-fit/exact": {
-          "frames": 2,
+          "frames": 1,
           "metrics": {
-            "columns_off_pct": 6.546875,
-            "mean_error_pct": 0.17377602948058024,
-            "p95_error_pct": 1.6612072999532055,
-            "signed_mean_pct": -0.012247016846045858,
-            "sky_iou": 0.9980377314783265
+            "columns_off_pct": 6.5,
+            "mean_error_pct": 0.17508481516144128,
+            "p95_error_pct": 1.6378100140383716,
+            "signed_mean_pct": -0.014023748245203554,
+            "sky_iou": 0.9980230582115488
           },
-          "samples": 2
+          "samples": 1
         },
         "stationary/per-frame/approximate": {
           "frames": 192,
@@ -53,15 +53,15 @@
           "samples": 4
         },
         "stationary/per-frame/exact": {
-          "frames": 198,
+          "frames": 196,
           "metrics": {
-            "columns_off_pct": 15.08292366425737,
-            "mean_error_pct": 0.4872807470687485,
-            "p95_error_pct": 2.329335032705129,
-            "signed_mean_pct": -0.3295662805251041,
-            "sky_iou": 0.9942155759679806
+            "columns_off_pct": 16.218258397108844,
+            "mean_error_pct": 0.5202422778582586,
+            "p95_error_pct": 2.271102834753876,
+            "signed_mean_pct": -0.36929797369142586,
+            "sky_iou": 0.9937868441025071
           },
-          "samples": 6
+          "samples": 5
         },
         "stationary/temporal/approximate": {
           "frames": 192,
@@ -72,15 +72,15 @@
           "samples": 4
         },
         "stationary/temporal/exact": {
-          "frames": 198,
+          "frames": 196,
           "metrics": {
-            "columns_off_pct": 0.484375,
-            "mean_error_pct": 0.07348273721968027,
-            "p95_error_pct": 0.26525695278016914,
-            "signed_mean_pct": -0.007482833812974041,
-            "sky_iou": 0.999119255668262
+            "columns_off_pct": 0.58125,
+            "mean_error_pct": 0.07647771704546003,
+            "p95_error_pct": 0.29023160023840233,
+            "signed_mean_pct": -0.013474604131956308,
+            "sky_iou": 0.9990753078300821
           },
-          "samples": 6
+          "samples": 5
         }
       },
       "samples": [
@@ -129,54 +129,6 @@
             "p95_error_pct": 0.14038371548900327,
             "signed_mean_pct": 0.011493916705662143,
             "sky_iou": 0.9993917117169506
-          },
-          "path": "temporal"
-        },
-        {
-          "category": "stationary/band-guided/exact",
-          "id": "b5e3cf127c058991",
-          "metrics": {
-            "columns_off_pct": 6.59375,
-            "mean_error_pct": 0.1858183200748713,
-            "p95_error_pct": 1.6846045858680394,
-            "signed_mean_pct": -0.010133949461862423,
-            "sky_iou": 0.9979017991820204
-          },
-          "path": "band-guided"
-        },
-        {
-          "category": "stationary/first-fit/exact",
-          "id": "b5e3cf127c058991",
-          "metrics": {
-            "columns_off_pct": 6.59375,
-            "mean_error_pct": 0.17246724379971923,
-            "p95_error_pct": 1.6846045858680394,
-            "signed_mean_pct": -0.010470285446888161,
-            "sky_iou": 0.9980524047451043
-          },
-          "path": "first-fit"
-        },
-        {
-          "category": "stationary/per-frame/exact",
-          "id": "b5e3cf127c058991",
-          "metrics": {
-            "columns_off_pct": 9.40625,
-            "mean_error_pct": 0.32247309312119793,
-            "p95_error_pct": 2.6204960224613947,
-            "signed_mean_pct": -0.13090781469349555,
-            "sky_iou": 0.9963592352953485
-          },
-          "path": "per-frame"
-        },
-        {
-          "category": "stationary/temporal/exact",
-          "id": "b5e3cf127c058991",
-          "metrics": {
-            "columns_off_pct": 0,
-            "mean_error_pct": 0.058507838090781465,
-            "p95_error_pct": 0.14038371548900327,
-            "signed_mean_pct": 0.022476017781937294,
-            "sky_iou": 0.999338994859161
           },
           "path": "temporal"
         },
@@ -450,15 +402,15 @@
           "samples": 1
         },
         "stationary/per-frame/exact": {
-          "frames": 50,
+          "frames": 98,
           "metrics": {
-            "columns_off_pct": 14.057942708333334,
-            "mean_error_pct": 0.435555889506098,
-            "p95_error_pct": 1.4971375785263643,
-            "signed_mean_pct": 0.34350281660087506,
-            "sky_iou": 0.9945985017948649
+            "columns_off_pct": 12.248480902777779,
+            "mean_error_pct": 0.3790860516267505,
+            "p95_error_pct": 1.5770847745731318,
+            "signed_mean_pct": 0.14599081002558337,
+            "sky_iou": 0.9952876405111178
           },
-          "samples": 2
+          "samples": 3
         },
         "stationary/temporal/approximate": {
           "frames": 41,
@@ -469,15 +421,15 @@
           "samples": 1
         },
         "stationary/temporal/exact": {
-          "frames": 50,
+          "frames": 98,
           "metrics": {
-            "columns_off_pct": 5.03125,
-            "mean_error_pct": 0.268867645643171,
-            "p95_error_pct": 2.2955982841697953,
-            "signed_mean_pct": 0.17429397127374652,
-            "sky_iou": 0.9966433882430392
+            "columns_off_pct": 3.3541666666666665,
+            "mean_error_pct": 0.18041263181766956,
+            "p95_error_pct": 1.5442877450020858,
+            "signed_mean_pct": 0.11736351557138656,
+            "sky_iou": 0.9977476317766506
           },
-          "samples": 2
+          "samples": 3
         }
       }
     }
