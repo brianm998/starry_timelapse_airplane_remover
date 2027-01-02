@@ -6841,6 +6841,65 @@
       ]
     },
     {
+      "bit_depth" : 16,
+      "format" : "tiff",
+      "frames" : [
+        {
+          "file" : "frames-reduced/frame-0001.tiff",
+          "index" : 0,
+          "role" : "extra",
+          "sha256" : "ea35ae9d0e48167e862e89f85141a969a81608b7bd10ce210f2e13c23f4f0cf4"
+        },
+        {
+          "file" : "frames/frame-0002.tiff",
+          "index" : 529,
+          "role" : "masked",
+          "sha256" : "c5023c782fa302e300d599f94e2c5e5a17ab8540bfe7f81c5a56e95cfc3b30be"
+        }
+      ],
+      "id" : "b5e3cf127c058991",
+      "interaction" : [
+        {
+          "band" : {
+            "file" : "interaction/frame-0002-band.tif",
+            "sha256" : "82e868d7700f842f41af6d4ab7cde9c40a9f4f133e23dc30d764d115373dbf3b"
+          },
+          "first_mask" : {
+            "file" : "interaction/frame-0002-first.tif",
+            "sha256" : "0efa7fb0591c82bf9f4c1c738dd683c52099394dd93ab94d707f8a17c04967ff"
+          },
+          "frame" : "frame-0002.tiff",
+          "method" : "combined-band",
+          "star_version" : "1.0.0"
+        }
+      ],
+      "kind" : "stationary",
+      "masks" : [
+        {
+          "applies_to" : "all",
+          "file" : "masks/mask-0001.tif",
+          "sha256" : "f2b884e2216bb28acdb6bd762f8fcf9aafcdd015672227ed7e63c5b2ed2ad9d2"
+        }
+      ],
+      "path" : "corpus/stationary/b5e3cf127c058991",
+      "precision" : "exact",
+      "reduced_frames" : [
+        {
+          "file" : "frames-reduced/frame-0001.tiff",
+          "sha256" : "ea35ae9d0e48167e862e89f85141a969a81608b7bd10ce210f2e13c23f4f0cf4"
+        },
+        {
+          "file" : "frames-reduced/frame-0002.tiff",
+          "sha256" : "85b57dc631073e051f07e3f5927b452a95f826053ad252480787031c4ebdac44"
+        }
+      ],
+      "scene_group" : "upload-052357c95241",
+      "split" : "dev",
+      "tags" : [
+
+      ]
+    },
+    {
       "bit_depth" : 8,
       "format" : "jpg",
       "frames" : [
