@@ -25,3 +25,8 @@ The cut is narrow. A red light with more than about 6% as much green, or a green
 or blue, is treated as before. Lower ratios found more missed trails (before #4726, no blob on a7sii_10 fell from 84 to 79
 at 2 times grey) but lose removals with today's classifiers. Even at 3 times, one faint object of 226 flips to kept in one
 run (16 bit automatic:true) while another is gained. Measure the cut again after the refit.
+
+No refit has shipped (#4554, decision 4513; #4863, decision 4605), so the re-measurement was not run (#4777, owner
+decision) and the cut stays at 3 times grey. A later change that ships refitted models should measure 2 times grey and
+the channel-dominance rule (one channel at least N times the next) again, with `gherkin/measure-removal.sh` and
+`MEASURE_TEMP=1`, and take the wider cut if nothing is lost.
