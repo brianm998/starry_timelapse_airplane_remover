@@ -98,7 +98,8 @@ final class CorpusEvalTests: XCTestCase {
 
     /// A bright noisy sky over a dark ground whose first row is `horizon`.
     private func writeImage(_ rel: String, width: Int, height: Int, horizon: Int, bits: Int,
-                            channels: Int = 3, isMask: Bool = false) throws -> String {
+                            channels: Int = 3, isMask: Bool = false,
+                            groundColumns: Range<Int>? = nil) throws -> String {
         let path = (tmp as NSString).appendingPathComponent(rel)
         try FileManager.default.createDirectory(
             atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
@@ -107,7 +108,8 @@ final class CorpusEvalTests: XCTestCase {
         for y in 0..<height {
             for x in 0..<width {
                 let noise = isMask ? 0 : Int(rng.next() % 12)
-                let v = isMask ? (y < horizon ? 255 : 0) : (y < horizon ? 150 : 20) + noise
+                let sky = y < horizon || !(groundColumns?.contains(x) ?? true)
+                let v = isMask ? (sky ? 255 : 0) : (y < horizon ? 150 : 20) + noise
                 for c in 0..<channels { values[(y * width + x) * channels + c] = v }
             }
         }
@@ -227,7 +229,8 @@ final class CorpusEvalTests: XCTestCase {
         // 140 against a painted 130, of 200 rows.
         XCTAssertEqual(try XCTUnwrap(rows.first).metrics["signed_mean_pct"]!, 5, accuracy: 1e-9)
         // The band is white (sky) down to row 120: top 0, bottom 119.
-        let seen = captured.all
+        // The other calls are the simulated bands, none of which reaches row 0.
+        let seen = captured.all.filter { $0.top.contains(0) }
         XCTAssertEqual(seen.count, 2)  // dev and holdout
         for band in seen {
             XCTAssertEqual(Set(band.top), [0])
@@ -236,6 +239,74 @@ final class CorpusEvalTests: XCTestCase {
         let holdout = try XCTUnwrap(results.splits["holdout"])
         XCTAssertNil(holdout.samples)
         XCTAssertEqual(holdout.aggregates["moving/band-guided/exact"]?.samples, 1)
+    }
+
+    func testSimulatedBandsScoreEverySample() async throws {
+        var still = try sample("still", split: "dev", kind: "stationary", frames: 3)
+        still.frames[1].role = "extra"
+        still.frames[2].role = "extra"
+        let m = try manifest([sample("walk", split: "dev", frames: 3), still,
+                              sample("hidden", split: "holdout")])
+        var evaluator = CorpusEvaluator()
+        evaluator.detectors = fake
+        let results = try await evaluator.run(root: tmp, manifestPath: m, outDir: tmp + "/out",
+                                              starSHA: "abc")
+        let dev = try XCTUnwrap(results.splits["dev"])
+        let rows = (dev.samples ?? []).filter { $0.path == "band-simulated" }
+        XCTAssertEqual(rows.map(\.id).sorted(), ["still", "walk"])
+        let walk = try XCTUnwrap(rows.first { $0.id == "walk" })
+        XCTAssertEqual(walk.category, "moving/band-simulated/exact")
+        XCTAssertEqual(walk.frameCount, 3)
+        XCTAssertEqual(walk.frames?.map(\.name), [
+            "f0.png follow±250", "f0.png straight±400", "f1.png follow±250", "f1.png straight±400",
+            "f2.png follow±250", "f2.png straight±400",
+        ])
+        // 140 against a painted 130, of 200 rows.
+        XCTAssertEqual(walk.metrics["signed_mean_pct"]!, 5, accuracy: 1e-9)
+        let stationary = try XCTUnwrap(rows.first { $0.id == "still" })
+        XCTAssertEqual(stationary.category, "stationary/band-simulated/exact")
+        XCTAssertEqual(stationary.frameCount, 1)
+        XCTAssertEqual(stationary.frames?.map(\.name), ["f0.png follow±250", "f0.png straight±400"])
+
+        let holdout = try XCTUnwrap(results.splits["holdout"])
+        XCTAssertNil(holdout.samples)
+        XCTAssertEqual(holdout.aggregates["moving/band-simulated/exact"]?.samples, 1)
+        XCTAssertEqual(holdout.aggregates["moving/band-simulated/exact"]?.frames, 2)
+    }
+
+    func testSimulatedBandsFollowThePaintedLine() async throws {
+        // Wide enough that the follow band's 1200 px average has columns with no ground near them.
+        let width = 1500, height = 200, horizon = 130, ground = 0..<300
+        var s = try sample("part", split: "dev", width: width, height: height, horizon: horizon)
+        // Ground on the left of the first mask, none at all in the second.
+        for (i, columns) in [ground, 0..<0].enumerated() {
+            s.masks[i].sha256 = try writeImage(
+                "\(s.path)/masks/f\(i).png", width: width, height: height, horizon: horizon, bits: 8,
+                channels: 1, isMask: true, groundColumns: columns)
+        }
+        let captured = Captured()
+        var detectors = fake
+        detectors.bandGuided = { image, top, bottom in
+            captured.add(top, bottom)
+            return Array(repeating: 140, count: image.width)
+        }
+        var evaluator = CorpusEvaluator()
+        evaluator.detectors = detectors
+        let results = try await evaluator.run(root: tmp, manifestPath: try manifest([s]),
+                                              outDir: tmp + "/out", starSHA: "abc")
+        let row = try XCTUnwrap(results.splits["dev"]?.samples?.first { $0.path == "band-simulated" })
+        XCTAssertEqual(row.frameCount, 1)
+
+        let ref: [Int?] = (0..<width).map { ground.contains($0) ? horizon : nil }
+        let made = BandFit.makeBands(ref: ref, height: height)
+        let expected = try ["follow±250", "straight±400"].map { name in
+            try XCTUnwrap(made.first { $0.name == name })
+        }
+        let seen = captured.all
+        XCTAssertEqual(seen.map(\.top), expected.map(\.top))
+        XCTAssertEqual(seen.map(\.bottom), expected.map(\.bot))
+        XCTAssertEqual(seen.first?.top.last, -1)
+        XCTAssertEqual(seen.first?.bottom.last, -1)
     }
 
     /// `s` with a record whose first mask has its horizon at `firstHorizon`.
@@ -324,11 +395,13 @@ final class CorpusEvalTests: XCTestCase {
         let dev = try XCTUnwrap(results.splits["dev"])
         let rows = (dev.samples ?? []).filter { $0.id == "mixed" }
         XCTAssertEqual(rows.map(\.path), ["per-frame", "per-frame/exact", "band-guided/exact",
+                                          "band-simulated", "band-simulated/exact",
                                           "first-fit", "first-fit/exact"])
         XCTAssertEqual(rows.map(\.category), [
             "moving/per-frame/approximate", "moving/per-frame/exact", "moving/band-guided/exact",
+            "moving/band-simulated/approximate", "moving/band-simulated/exact",
             "moving/first-fit/approximate", "moving/first-fit/exact"])
-        XCTAssertEqual(rows.map(\.frameCount), [2, 1, 1, 1, 1])
+        XCTAssertEqual(rows.map(\.frameCount), [2, 1, 1, 2, 1, 1, 1])
         XCTAssertEqual(rows.suffix(2).map(\.starVersions), [["1.0"], ["2.0"]])
         XCTAssertNotNil(rows[0].metrics["sky_miss_pct"])
         XCTAssertNil(rows[0].metrics["mean_error_pct"])
@@ -348,8 +421,8 @@ final class CorpusEvalTests: XCTestCase {
         let results = try await evaluator.run(root: tmp, manifestPath: try manifest([s]),
                                               outDir: tmp + "/out", starSHA: "abc")
         let rows = results.splits["dev"]?.samples ?? []
-        XCTAssertEqual(rows.map(\.path), ["per-frame"])
-        XCTAssertEqual(rows.map(\.category), ["moving/per-frame/exact"])
+        XCTAssertEqual(rows.map(\.path), ["per-frame", "band-simulated"])
+        XCTAssertEqual(rows.map(\.category), ["moving/per-frame/exact", "moving/band-simulated/exact"])
     }
 
     func testTheTunerWeighsAMixedSamplesCostsByFrames() async throws {
@@ -421,10 +494,11 @@ final class CorpusEvalTests: XCTestCase {
         XCTAssertEqual(holdout.tags["trees"]?["moving/per-frame/exact"]?.samples, 1)
 
         let dev = try XCTUnwrap(results.splits["dev"])
-        XCTAssertEqual(dev.samples?.count, 3)
+        XCTAssertEqual(dev.samples?.count, 5)
         XCTAssertEqual(Set(dev.aggregates.keys), [
             "moving/per-frame/exact", "stationary/per-frame/approximate",
-            "stationary/temporal/approximate",
+            "stationary/temporal/approximate", "moving/band-simulated/exact",
+            "stationary/band-simulated/approximate",
         ])
         // 10 rows low of 200.
         XCTAssertEqual(dev.aggregates["moving/per-frame/exact"]!.metrics["signed_mean_pct"]!, 5,

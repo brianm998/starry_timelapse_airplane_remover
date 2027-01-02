@@ -12,7 +12,7 @@ import CryptoKit
 
 enum EvalCache {
     /// Bump when the cached layout or what a row means changes.
-    static let version = 1
+    static let version = 2
 
     /// The git every fingerprint call runs, and how long one call may take before it is killed.
     static let gitPath = FileManager.default.isExecutableFile(atPath: "/usr/bin/git")
